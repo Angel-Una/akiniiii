@@ -1080,6 +1080,120 @@ window._akiniActiveMsgAction = null;
         } catch (t) {}
       } catch (t) {}
     }
+    function notifMomentId(item) {
+      if (!item) return "";
+      var id = item.momentId || item.postId || item.diaryId || item.targetId || "";
+      return String(id);
+    }
+    function removeMomentNotifs(app, moment) {
+      try {
+        var ids = [];
+        if (moment && "object" == typeof moment) {
+          if (moment.id != null) ids.push(String(moment.id));
+          if (moment.ts != null) ids.push(String(moment.ts));
+        } else if (moment != null && "" !== String(moment)) ids.push(String(moment));
+        if (!ids.length) return;
+        var list = e(app);
+        var kept = list.filter(function (item) {
+          return ids.indexOf(notifMomentId(item)) < 0;
+        });
+        if (kept.length !== list.length) {
+          n(app, kept);
+          window.__updateHomeBadges && window.__updateHomeBadges();
+        }
+      } catch (t) {}
+    }
+    function findNotifMoment(app, id) {
+      var target = String(id == null ? "" : id);
+      var list = [];
+      try {
+        if ("icity" === app) {
+          list = window.__akiniGetIcity
+            ? window.__akiniGetIcity()
+            : JSON.parse(localStorage.getItem("akini_icity_diaries") || "[]");
+        } else {
+          list = (window.__akiniGetPosts ? window.__akiniGetPosts() : [])
+            .filter(function (item) {
+              return "icity" !== item.source;
+            })
+            .sort(function (a, b) {
+              return (b.ts || 0) - (a.ts || 0);
+            });
+        }
+      } catch (t) {
+        list = [];
+      }
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        if (!item) continue;
+        if (
+          (item.id != null && String(item.id) === target) ||
+          (item.ts != null && String(item.ts) === target)
+        )
+          return { item: item, index: i };
+      }
+      return { item: null, index: -1 };
+    }
+    function openMomentFromNotif(app, momentId) {
+      var modal = document.getElementById("icity" === app ? "icityNotifModal" : "friendsNotifModal");
+      if (modal) {
+        modal.classList.remove("open");
+        modal.style.display = "none";
+      }
+      var target = String(momentId == null ? "" : momentId);
+      if (!target) return;
+      try {
+        window.navTo && window.navTo("icity" === app ? "icity" : "friends");
+      } catch (t) {}
+      setTimeout(function () {
+        var found = findNotifMoment(app, target);
+        if (!found.item) {
+          window.__akiniToast && window.__akiniToast("对应动态已删除");
+          return;
+        }
+        if ("icity" === app) {
+          try {
+            window.akiniGoIcityTab && window.akiniGoIcityTab("1");
+          } catch (t) {}
+          if (window.openIcityDetail) {
+            window.openIcityDetail(found.item);
+            return;
+          }
+          var entries = document.querySelectorAll(".icity-diary-entry");
+          for (var i = 0; i < entries.length; i++) {
+            if (String(entries[i].getAttribute("data-diary-id")) === String(found.item.id)) {
+              entries[i].scrollIntoView({ behavior: "smooth", block: "center" });
+              return;
+            }
+          }
+          return;
+        }
+        var requiredLimit = Math.max(30, Math.ceil((found.index + 1) / 30) * 30);
+        if (!window.__akiniPostLimit || window.__akiniPostLimit < requiredLimit)
+          window.__akiniPostLimit = requiredLimit;
+        window._renderPosts && window._renderPosts();
+        setTimeout(function () {
+          var posts = document.querySelectorAll("#postList .post-item");
+          var targetEl = null;
+          for (var i = 0; i < posts.length; i++) {
+            if (String(posts[i].getAttribute("data-post-id")) === String(found.item.id)) {
+              targetEl = posts[i];
+              break;
+            }
+          }
+          if (!targetEl) return;
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          var oldShadow = targetEl.style.boxShadow;
+          targetEl.style.transition = "box-shadow .3s";
+          targetEl.style.boxShadow = "0 0 0 2px #1a1a1a";
+          setTimeout(function () {
+            targetEl.style.boxShadow = oldShadow || "";
+          }, 1600);
+        }, 30);
+      }, 100);
+    }
+    window.__akiniRemoveMomentNotifs = removeMomentNotifs;
+    window.__akiniOpenMomentFromNotif = openMomentFromNotif;
     function i(t, e) {
       var n = (function (t) {
         var e = document.getElementById(t);
@@ -1245,73 +1359,7 @@ window._akiniActiveMsgAction = null;
               "</div></div>" +
               l),
               n.addEventListener("click", function () {
-                !(function (t, e) {
-                  var n = document.getElementById("icity" === t ? "icityNotifModal" : "friendsNotifModal");
-                  if ((n && (n.style.display = "none"), "icity" === t)) {
-                    try {
-                      window.navTo && window.navTo("icity");
-                    } catch (t) {}
-                    setTimeout(function () {
-                      try {
-                        window.akiniGoIcityTab && window.akiniGoIcityTab("1");
-                      } catch (t) {}
-                      setTimeout(function () {
-                        var t = document.querySelector('[data-diary-id="' + e + '"]');
-                        t &&
-                          (t.scrollIntoView({ behavior: "smooth", block: "center" }),
-                          (t.style.transition = "box-shadow .3s"),
-                          (t.style.boxShadow = "0 0 0 2px #4a90e2"),
-                          setTimeout(function () {
-                            t.style.boxShadow = "";
-                          }, 1600));
-                      }, 320);
-                    }, 80);
-                  } else {
-                    try {
-                      window.navTo && window.navTo("friends");
-                    } catch (t) {}
-                    setTimeout(function () {
-                      try {
-                        for (
-                          var t = (window.__akiniGetPosts ? window.__akiniGetPosts() : [])
-                              .filter(function (t) {
-                                return "icity" !== t.source;
-                              })
-                              .sort(function (t, e) {
-                                return (e.ts || 0) - (t.ts || 0);
-                              }),
-                            n = -1,
-                            i = 0;
-                          i < t.length;
-                          i++
-                        )
-                          if (String(t[i].id) === String(e) || String(t[i].ts) === String(e)) {
-                            n = i;
-                            break;
-                          }
-                        if (n >= 0) {
-                          var a = document.querySelector('.post-item[data-idx="' + n + '"]');
-                          if (a) {
-                            a.scrollIntoView({ behavior: "smooth", block: "center" });
-                            var r = document.createElement("div");
-                            ((r.className = "jump-highlight-layer"),
-                              (r.style.cssText =
-                                "position:absolute;inset:0;border:2px solid #1a1a1a;border-radius:10px;background:rgba(0,0,0,0.04);pointer-events:none;z-index:10;box-sizing:border-box;"));
-                            var o = a.style.position;
-                            ("static" === getComputedStyle(a).position && (a.style.position = "relative"),
-                              a.appendChild(r),
-                              setTimeout(function () {
-                                try {
-                                  r.remove();
-                                } catch (t) {}
-                                a.style.position = o || "";
-                              }, 2e3));
-                          }
-                        }
-                      } catch (t) {}
-                    }, 320);
-                  }
-                })(t, e.momentId);
+                openMomentFromNotif(t, notifMomentId(e));
               }),
               i.appendChild(n));
           });

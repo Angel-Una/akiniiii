@@ -870,8 +870,8 @@
         avatarPair(myAv, taAv, 32, -3) +
         "</div>" +
         "</div>" +
-        /* 头尾不连接的横线：约 88% 宽度居中，把「一起听时间」与「聊天记录数量」隔开 */
-        '<div class="akini-card-divider" style="width:88%;height:1px;background:#ececec;margin:6px auto 5px;"></div>' +
+        /* 与其他卡片一致的分隔线：铺满内容宽度，两端不额外缩进 */
+        '<div class="akini-card-divider" style="display:block;box-sizing:border-box;width:100%;height:1px;background:#f0f0f0;margin:6px 0 5px;"></div>' +
         '<div style="font-size:12px;color:#888;line-height:1.3;">' +
         total +
         " 条聊天记录</div>";
@@ -1667,20 +1667,25 @@
       card.style.setProperty("border-radius", "16px", "important");
       card.style.setProperty("background", "#fff", "important");
       card.style.setProperty("box-shadow", "0 4px 14px rgba(0,0,0,.07)", "important");
-      /* 旧总结卡片没有分隔线：在「N 条聊天记录」前面补一条头尾不连接的居中细线 */
-      if (isEnd && !card.querySelector(".akini-card-divider")) {
+      /* 新旧总结卡片的分隔线都统一铺满内容宽度，避免历史卡片仍保留两端缩进 */
+      if (isEnd) {
         try {
-          var rows = card.querySelectorAll("div,span,p");
-          for (var i = 0; i < rows.length; i++) {
-            var n = rows[i];
-            if (n.children.length === 0 && /条聊天记录/.test(n.textContent || "")) {
-              var dv = document.createElement("div");
-              dv.className = "akini-card-divider";
-              dv.style.cssText = "width:88%;height:1px;background:#ececec;margin:8px auto 7px;";
-              n.parentNode.insertBefore(dv, n);
-              break;
+          var divider = card.querySelector(".akini-card-divider");
+          if (!divider) {
+            var rows = card.querySelectorAll("div,span,p");
+            for (var i = 0; i < rows.length; i++) {
+              var n = rows[i];
+              if (n.children.length === 0 && /条聊天记录/.test(n.textContent || "")) {
+                divider = document.createElement("div");
+                divider.className = "akini-card-divider";
+                n.parentNode.insertBefore(divider, n);
+                break;
+              }
             }
           }
+          if (divider)
+            divider.style.cssText =
+              "display:block;box-sizing:border-box;width:100%;height:1px;background:#f0f0f0;margin:6px 0 5px;";
         } catch (e) {}
       }
     }

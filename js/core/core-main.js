@@ -14271,6 +14271,7 @@ ki = document.getElementById("changeChatWallpaperBtn"),
               var d, u;
               ((l.className = "post-item"),
                 (l.dataset.idx = e),
+                (l.dataset.postId = t.id || t.ts || ""),
                 __akiniGuardHtml(
                   l,
                   '<div style="display:flex;align-items:flex-start;gap:10px;"><div class="post-avatar" style="width:40px;height:40px;border-radius:50%;flex-shrink:0;">' +
@@ -14334,9 +14335,10 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                       var t = mt().filter(function (t) {
                         return String(t.id) !== String(d.id);
                       });
-                      (gt(t, function () {
-                        window._renderPosts && window._renderPosts();
-                      }),
+                      (window.__akiniRemoveMomentNotifs && window.__akiniRemoveMomentNotifs("friends", d),
+                        gt(t, function () {
+                          window._renderPosts && window._renderPosts();
+                        }),
                         console.log("[Akini] 朋友圈已删除:", d.id));
                     });
                   }));
@@ -14410,9 +14412,10 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                           e.indexOf(String(d.id)) < 0 &&
                             (e.push(String(d.id)), localStorage.setItem("akini_deleted_posts", JSON.stringify(e)));
                         } catch (t) {}
-                        (gt(t, function () {
-                          window._renderPosts && window._renderPosts();
-                        }),
+                        (window.__akiniRemoveMomentNotifs && window.__akiniRemoveMomentNotifs("friends", d),
+                          gt(t, function () {
+                            window._renderPosts && window._renderPosts();
+                          }),
                           console.log("[Akini] 朋友圈已删除:", d.id));
                       } catch (t) {
                         console.warn("[Akini] 删除失败", t);
@@ -14684,7 +14687,12 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                     if (!i) return ((t.style.display = "none"), void (n = -1));
                     var o = mt(),
                       r = o.indexOf(i);
-                    (r >= 0 && o.splice(r, 1), gt(o), (t.style.display = "none"), (n = -1), a());
+                    (r >= 0 && o.splice(r, 1),
+                      window.__akiniRemoveMomentNotifs && window.__akiniRemoveMomentNotifs("friends", i),
+                      gt(o),
+                      (t.style.display = "none"),
+                      (n = -1),
+                      a());
                   }
                 }),
                 t.addEventListener("click", function (e) {
@@ -17578,12 +17586,16 @@ Vi = document.getElementById("transferBtn"),
           }
           if (l) {
             function w(e) {
-              var n = s._currentId;
+              var n = s._currentId,
+                removed = pt().find(function (t) {
+                  return String(t.id) === String(n);
+                });
               (vt(
                 pt().filter(function (t) {
                   return t.id != n;
                 }),
               ),
+                window.__akiniRemoveMomentNotifs && window.__akiniRemoveMomentNotifs("icity", removed || n),
                 (s.style.display = "none"),
                 t());
               var i = document.getElementById("icityDetailModal");
