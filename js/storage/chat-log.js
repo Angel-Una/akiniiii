@@ -25,10 +25,8 @@
     } catch (e) {}
     return 14 * 1024 * 1024;
   })();
-  /* 不做「按条数硬截断」，只在数据确实过大时按体积截断。
-     估算超过 3MB 时保留最近 200 条；实际 JSON 超过 4.5MB 时再保留最近 50 条。 */
-  var TRUNC_EST = 3 * 1024 * 1024;
-  var TRUNC_JSON = 4.5 * 1024 * 1024;
+  /* 媒体在写入前已经外置到 IndexedDB，聊天文本本身不能再按条数或体积截断。
+     否则旧记录会在某次自动保存时被永久删掉。 */
   function _rowsSize(a) {
     var s = 0;
     for (var i = 0; i < a.length; i++) s += (a[i] && a[i].html ? a[i].html.length : 0) + 24;
@@ -66,7 +64,7 @@
     }
   }
 
-  var ROW_RE = /<div\b[^>]*class="[^"]*\bmsg-row\b[^"]*"[^>]*>/g;
+  var ROW_RE = /<div\b[^>]*class=(?:"[^"]*\bmsg-row\b[^"]*"|'[^']*\bmsg-row\b[^']*')[^>]*>/g;
 
   function key(id) {
     return PREFIX + id;
@@ -74,7 +72,7 @@
 
   function tsOf(seg) {
     try {
-      var m = seg.match(/data-ts="(\d+)"/);
+      var m = seg.match(/data-ts=["'](\d+)["']/);
       if (m) return parseInt(m[1], 10) || 0;
     } catch (e) {}
     return 0;
@@ -187,19 +185,88 @@
     return !!raw && raw !== "[]" && raw !== "null" && raw !== "undefined";
   }
 
-  /* 合并两份数组：以完整历史 base 为准，把启动对账前新增的消息补到末尾。
-     用 ts+html 去重，避免同一条消息出现两遍。 */
+  /* 生成消息身份时排除头像、时间布局、已读标记和卡片状态。
+     这些内容会在渲染/操作后改变，不能因此把同一条消息当成新消息再追加一次。 */
+  function messageKey(o) {
+    var ts = (o && o.ts) || 0;
+    var h = (o && o.html) || "";
+    try {
+      var box = document.createElement("div");
+      box.innerHTML = h;
+      var row = box.querySelector(".msg-row");
+      if (!row) return ts + "|" + h;
+      var kind = row.classList.contains("me")
+        ? "me"
+        : row.classList.contains("other")
+          ? "other"
+          : row.classList.contains("system")
+            ? "system"
+            : "row";
+      var clone = row.cloneNode(true);
+      clone
+        .querySelectorAll(
+          ".msg-avatar,.avatar-col,.msg-meta,.msg-ts,.msg-rr,.timestamp-row,.tr-status,.survey-bubble-status,.shop-card-bubble-status",
+        )
+        .forEach(function (el) {
+          el.remove();
+        });
+      var stable = [];
+      clone.querySelectorAll("[id],[data-survey-id],[data-tr-uid],[data-shop-id]").forEach(function (el) {
+        ["id", "data-survey-id", "data-tr-uid", "data-shop-id"].forEach(function (a) {
+          var v = el.getAttribute(a);
+          if (v) stable.push(a + "=" + v);
+        });
+      });
+      if (stable.length) return ts + "|" + kind + "|" + stable.sort().join(";");
+      var media = [];
+      clone.querySelectorAll("img,video,audio,source,[data-mh]").forEach(function (el) {
+        var v = el.getAttribute("data-mh") || el.getAttribute("src") || "";
+        if (v) media.push(el.tagName + ":" + v);
+      });
+      var text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+      return ts + "|" + kind + "|" + text + "|" + media.join(";");
+    } catch (e) {
+      return ts + "|" + h;
+    }
+  }
+
+  /* base 是完整快照，extra 是恢复期间可能新增的局部内容。
+     同身份消息只保留一个位置，并用内存中的版本更新卡片状态/头像；
+     没有时间戳的旧系统消息按出现次数一一匹配，避免误删重复通知。 */
   function mergeRows(base, extra) {
-    var seen = {};
     var out = [];
-    function add(o) {
-      var k = (o.ts || 0) + "|" + o.html;
-      if (seen[k]) return;
-      seen[k] = 1;
+    var slots = Object.create(null);
+    var used = Object.create(null);
+    function register(o, idx) {
+      var k = messageKey(o);
+      (slots[k] || (slots[k] = [])).push(idx);
+    }
+    for (var i = 0; i < base.length; i++) {
+      var o = base[i];
+      var k = messageKey(o);
+      if ((o.ts || 0) > 0 && slots[k] && slots[k].length) continue;
+      register(o, out.length);
       out.push(o);
     }
-    for (var i = 0; i < base.length; i++) add(base[i]);
-    for (var j = 0; j < extra.length; j++) add(extra[j]);
+    for (var j = 0; j < extra.length; j++) {
+      var n = extra[j];
+      var key = messageKey(n);
+      var list = slots[key] || [];
+      var hit = -1;
+      for (var x = 0; x < list.length; x++) {
+        if (!used[list[x]]) {
+          hit = list[x];
+          break;
+        }
+      }
+      if (hit >= 0) {
+        used[hit] = 1;
+        if (out[hit].html !== n.html) out[hit] = n;
+        continue;
+      }
+      if ((n.ts || 0) > 0) register(n, out.length);
+      out.push(n);
+    }
     return out;
   }
 
@@ -300,12 +367,7 @@
     var json = "[]";
     try {
       a = a || [];
-      if (a.length * 500 > TRUNC_EST && a.length > 200) a = a.slice(-200);
       json = JSON.stringify(a);
-      if (json.length > TRUNC_JSON && a.length > 50) {
-        a = a.slice(-50);
-        json = JSON.stringify(a);
-      }
       if (_rows[id] && _rows[id] !== a) {
         _rows[id] = a;
         _size[id] = _rowsSize(a);
@@ -405,12 +467,20 @@
   function replace(id, v, opts) {
     var silent = opts === true || (opts && opts.silent);
     var authoritative = opts === true || (opts && opts.authoritative);
+    var mergeAll = !!(opts && opts.mergeAll);
     var _loadedBefore = !!(_rows[id] && _rows[id].length);
     var _deferred = false;
     try {
       _deferred = !!(window.__akiniDeferredKeys && window.__akiniDeferredKeys[key(id)]);
     } catch (eD) {}
     var a = normalize(v);
+    var _mergedExtra = false;
+    /* 打开权威快照时顺便清掉旧版本已经写入的重复行；无时间戳的系统通知不去重。 */
+    if (authoritative && a.length) {
+      var _rawCount = a.length;
+      a = mergeRows(a, []);
+      if (a.length !== _rawCount) _mergedExtra = true;
+    }
     var old = full(id);
     /* 内容完全相同就不动，避免 restore/对账反复写库 */
     if (a.length && _rows[id] && a.length === _rows[id].length && a[_rows[id].length - 1].html === _rows[id][_rows[id].length - 1].html) {
@@ -418,13 +488,15 @@
       for (var i = 0; i < a.length; i++) joined += a[i].html;
       if (joined === old) return;
     }
-    /* 权威快照（IDB/备份）可能比当前内存旧：把内存里比快照更新的消息并回来，
-       避免刚收到的转账/消息在重进聊天时被旧快照覆盖吞掉 */
-    var _mergedExtra = false;
+    /* 权威快照（IDB/备份）可能比当前内存旧：把内存里的消息并回来，
+       避免刚收到的转账/消息在重进聊天时被旧快照覆盖吞掉。 */
     if (authoritative && a.length) {
       try {
         var _prevRows = _rows[id] || [];
-        if (_prevRows.length) {
+        if (_prevRows.length && mergeAll) {
+          a = mergeRows(a, _prevRows);
+          _mergedExtra = true;
+        } else if (_prevRows.length) {
           var _maxSnapTs = 0;
           for (var _ms = 0; _ms < a.length; _ms++)
             _maxSnapTs = Math.max(_maxSnapTs, a[_ms].ts || 0);

@@ -1372,32 +1372,21 @@ window.__akiniDefer(function () {
           contentLine.innerHTML = avatarCol + bubbleHtml;
         }
         row.appendChild(contentLine);
-        U.appendChild(row);
-        U.scrollTop = U.scrollHeight;
-        /* 落盘：以前只 appendChild 到 DOM，没写回 session.messagesHTML / akini_chat_history_<id>，
-         于是切个会话或重渲染，问卷卡片就整张消失（和商店系统消息同一个毛病）。 */
-        try {
-          if (window.akiniContacts && window.akiniContacts.updateSession) {
-            var _sess = window.akiniContacts.getSession ? window.akiniContacts.getSession(chatId) || {} : {};
-            var _prev = typeof _sess.messagesHTML === "string" ? _sess.messagesHTML : "";
-            var _label = (isReply ? "【问卷回答】" : "【问卷】") + (survey.title || "");
-            window.akiniContacts.updateSession(chatId, {
-              messagesHTML: _prev + row.outerHTML,
-              lastMsg: _label,
-              lastTime: Date.now(),
-              lastSenderName: isMe ? localStorage.getItem("akini_my_name") || "我" : target ? target.name : "对方",
-              lastSenderAvatar: isMe
-                ? window.getMyAvatar
-                  ? window.getMyAvatar()
-                  : ""
-                : target
-                  ? target.avatar || ""
-                  : "",
-            });
-          }
-        } catch (eSess) {}
-        /* 数组模型：上面 updateSession 的 messagesHTML setter 已经追加到 chat-log，
-           这里不再读原始存储拼字符串（JSON 里直接拼 HTML 会把记录写坏）。 */
+        /* 卡片只通过统一消息入口追加一次：完整历史、当前 DOM 和会话预览同步更新，
+           不能用当前可见窗口的 innerHTML 覆盖完整聊天。 */
+        var _label = (isReply ? "【问卷回答】" : "【问卷】") + (survey.title || "");
+        window.__akiniAppendMessageHTML(chatId, row.outerHTML, {
+          lastMsg: _label,
+          lastTime: Date.now(),
+          lastSenderName: isMe ? localStorage.getItem("akini_my_name") || "我" : target ? target.name : "对方",
+          lastSenderAvatar: isMe
+            ? window.getMyAvatar
+              ? window.getMyAvatar()
+              : ""
+            : target
+              ? target.avatar || ""
+              : "",
+        });
         try {
           if (window.__akiniChatLog) window.__akiniChatLog.flush();
         } catch (eH) {}

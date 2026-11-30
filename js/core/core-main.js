@@ -2336,7 +2336,7 @@ function V(t) {
             }
             ((jn.__akiniPullArmed = !1),
               (jn.__akiniPullScrollFn = function () {
-                if (jn.scrollTop <= 2) {
+                if (jn.scrollTop <= 50) {
                   jn.__akiniPullArmed = !0;
                   if (!jn.__akiniAutoLoading) {
                     jn.__akiniAutoLoading = !0;
@@ -2352,7 +2352,7 @@ function V(t) {
                     } catch (_e) {}
                     setTimeout(function () {
                       jn.__akiniAutoLoading = !1;
-                    }, 1200);
+                    }, 400);
                   }
                 } else jn.scrollTop > 40 && (jn.__akiniPullArmed = !1);
                 var _hidden = (window.__akiniBottomHidden && window.__akiniBottomHidden[t]) || 0;
@@ -2385,6 +2385,13 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
                           _rowsArr[_ti].remove();
                         } catch (_eTop) {}
                       }
+                      var _starts2 = (window.__akiniChatStart = window.__akiniChatStart || {});
+                      var _beforeStart =
+                        typeof _starts2[t] === "number"
+                          ? _starts2[t]
+                          : Math.max(0, _total2 - _hidden - (_rowsNow - _reveal));
+                      _starts2[t] = _beforeStart + _cutTop;
+                      window.__akiniShownRows[t] = _total2 - _starts2[t];
                     }
                   }
                 }
@@ -2397,11 +2404,11 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
               (jn.__akiniPullTmFn = function (e) {
                 try {
                   if (!jn.__akiniPullArmed) return;
-                  if (jn.scrollTop > 2) return;
+                  if (jn.scrollTop > 50) return;
                   if ((e.touches && e.touches[0] ? e.touches[0].clientY : 0) - (jn.__akiniPullStartY || 0) > 60) {
                     jn.__akiniPullArmed = !1;
                     var n = Date.now();
-                    if (n - (jn.__akiniPullLastLoad || 0) < 3e3) return;
+                    if (n - (jn.__akiniPullLastLoad || 0) < 500) return;
                     jn.__akiniPullLastLoad = n;
                     var i =
                         window.akiniContacts && window.akiniContacts.getSession
@@ -2413,75 +2420,55 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
                     if (!_total) _total = __akiniCountMsgRowsFast((i && i.messagesHTML) || "");
                     if (!_total) return;
                     var _domRows = jn.querySelectorAll(".msg-row").length;
-                    _domRows < _total &&
+                    _log &&
+                      _log.range &&
                       (function (t) {
                         if (!jn) return;
-                        var _domN = jn.querySelectorAll(".msg-row").length;
-                        if (_domN >= _total) {
+                        var _starts = (window.__akiniChatStart = window.__akiniChatStart || {});
+                        var _hiddenNow = (window.__akiniBottomHidden && window.__akiniBottomHidden[t]) || 0;
+                        var _start = _starts[t];
+                        if (typeof _start !== "number" || _start > _total)
+                          _start = Math.max(0, _total - _domRows - _hiddenNow);
+                        if (_start <= 0) {
+                          _starts[t] = 0;
                           window.__akiniShownRows[t] = _total;
                           return;
                         }
-                        var _next = Math.min(_total, _domN + AKINI_CHAT_BATCH_SIZE);
-                        var n = _log ? _log.tail(t, _next) : (i && i.messagesHTML) || "";
-                        if (!n) return;
-                        var _newHtml = Y(n, _next);
-                        var _oldHtml = _domN > 0 ? Y(n, _domN) : "";
-                        var _add = "";
-                        if (_oldHtml && _newHtml.length > _oldHtml.length && _newHtml.slice(-_oldHtml.length) === _oldHtml)
-                          _add = _newHtml.slice(0, _newHtml.length - _oldHtml.length);
-                        window.__akiniShownRows[t] = _next;
-                        if (_add) {
-                          var _addHtml = _add;
-                          try {
-                            _addHtml = Gt(_add, t);
-                          } catch (_gt) {}
-                          var _h = jn.scrollHeight,
-                            _st = jn.scrollTop;
-                          jn.insertAdjacentHTML("afterbegin", _addHtml);
-                          /* 窗口化：顶部补了旧消息后，如果 DOM 行数超过上限，
-                             从底部裁掉等量行，避免长聊天把整段历史（含图片）堆进 DOM。
-                             裁掉的行数记到 __akiniBottomHidden，下滑到底部时再补回来。 */
-                          var _afterRows = jn.querySelectorAll(".msg-row").length;
-                          if (_afterRows > AKINI_MAX_DOM_ROWS) {
-                            var _cutBottom = _afterRows - AKINI_MAX_DOM_ROWS;
-                            var _allRows = jn.querySelectorAll(".msg-row");
-                            var _bottomStart = _allRows.length - _cutBottom;
-                            for (var _bi = _allRows.length - 1; _bi >= _bottomStart; _bi--) {
-                              try {
-                                _allRows[_bi].remove();
-                              } catch (_eRm) {}
-                            }
-                            window.__akiniBottomHidden = window.__akiniBottomHidden || {};
-                            window.__akiniBottomHidden[t] = (window.__akiniBottomHidden[t] || 0) + _cutBottom;
-                          }
-                          try {
-                            window.__akiniMedia && window.__akiniMedia.resolve(jn);
-window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
-                          } catch (_mr) {}
-                          jn.scrollTop = _st + (jn.scrollHeight - _h);
-                        } else {
-                          var u = _newHtml;
-                          try {
-                            u = Gt(u, t);
-                          } catch (_gt2) {}
-                          var m = jn.scrollHeight,
-                            w = jn.scrollTop;
-                          jn.innerHTML = u;
-                          try {
-                            window.__akiniMedia && window.__akiniMedia.resolve(jn);
-window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
-                          } catch (_mr2) {}
-                          jn.scrollTop = w + (jn.scrollHeight - m);
-                          /* 整段重渲染：底部隐藏计数归零 */
-                          try {
-                            window.__akiniBottomHidden = window.__akiniBottomHidden || {};
-                            window.__akiniBottomHidden[t] = 0;
-                          } catch (_bh2) {}
-                        }
+                        var _nextStart = Math.max(0, _start - AKINI_CHAT_BATCH_SIZE);
+                        var _add = _log.range(t, _nextStart, _start);
+                        if (!_add) return;
+                        try {
+                          _add = Gt(_add, t);
+                        } catch (_gt) {}
+                        var _h = jn.scrollHeight,
+                          _st = jn.scrollTop;
+                        jn.insertAdjacentHTML("afterbegin", _add);
+                        _starts[t] = _nextStart;
+                        window.__akiniShownRows[t] = _total - _nextStart;
+                        try {
+                          window.__akiniMedia && window.__akiniMedia.resolve(jn);
+                          window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
+                        } catch (_mr) {}
                         I();
                         try {
                           p(t);
                         } catch (_p2) {}
+                        /* 只把顶部新增的高度补偿进滚动位置；底部裁窗的高度不能算进来。 */
+                        var _addedHeight = jn.scrollHeight - _h;
+                        var _afterRows = jn.querySelectorAll(".msg-row").length;
+                        if (_afterRows > AKINI_MAX_DOM_ROWS) {
+                          var _cutBottom = _afterRows - AKINI_MAX_DOM_ROWS;
+                          var _allRows = jn.querySelectorAll(".msg-row");
+                          var _bottomStart = _allRows.length - _cutBottom;
+                          for (var _bi = _allRows.length - 1; _bi >= _bottomStart; _bi--) {
+                            try {
+                              _allRows[_bi].remove();
+                            } catch (_eRm) {}
+                          }
+                          window.__akiniBottomHidden = window.__akiniBottomHidden || {};
+                          window.__akiniBottomHidden[t] = _hiddenNow + _cutBottom;
+                        }
+                        jn.scrollTop = _st + _addedHeight;
                       })(t);
                   }
                 } catch (t) {}
@@ -2514,7 +2501,7 @@ function X(t, e) {
                 (window.__akiniChatTotal && window.__akiniChatTotal[e]) ||
                 __akiniCountMsgRowsFast(n),
               _want = (window.__akiniShownRows && window.__akiniShownRows[e]) || AKINI_CHAT_BATCH_SIZE,
-              c = r <= _want ? n : Y(n, _want);
+              c = Y(n, _want);
             var _domMaxTs = 0;
             if (i)
               try {
@@ -2524,7 +2511,7 @@ function X(t, e) {
                   _dv > _domMaxTs && (_domMaxTs = _dv);
                 }
               } catch (_dte) {}
-            if (_domMaxTs > 0) {
+            if (_domMaxTs > 0 && !window.__akiniChatLog) {
               var _addSrc = __akiniChatSliceAfterTs(n, _domMaxTs);
               if (_addSrc) {
                 try {
@@ -2571,7 +2558,7 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
             ((c = Gt(c, e)),
               (c = c.replace(/\s*akini-jump-flash/g, "")),
               (jn.innerHTML = c),
-              r > _want && V(e));
+              V(e));
             /* 整段重渲染：底部隐藏计数归零 */
             try {
               window.__akiniBottomHidden = window.__akiniBottomHidden || {};
@@ -2637,6 +2624,16 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
                   f && f.parentNode && f.parentNode.removeChild(f);
                 }
             } catch (t) {}
+            try {
+              if (window.__akiniChatLog) {
+                var _actualRows = jn.querySelectorAll(".msg-row").length;
+                var _totalNow = window.__akiniChatLog.count(e);
+                var _startsNow = (window.__akiniChatStart = window.__akiniChatStart || {});
+                _startsNow[e] = Math.max(0, _totalNow - _actualRows);
+                window.__akiniShownRows = window.__akiniShownRows || {};
+                window.__akiniShownRows[e] = _totalNow - _startsNow[e];
+              }
+            } catch (_windowInit) {}
             I();
             try {
               p(e);
@@ -2748,7 +2745,8 @@ function tt(t, e, n) {
             if ((et(t, d), jn && (u || String(jn.getAttribute("data-rendered-chat-id")) === String(t)))) {
               /* 窗口化：用户上滑看旧消息时，新消息只进 chat-log，不插 DOM、不裁顶，
                  避免把上滑展开的窗口打回 25 行。记到 __akiniBottomHidden，下滑到底部时补回。 */
-              var _atBottom = jn.scrollHeight - jn.scrollTop - jn.clientHeight < 150;
+              var _bottomHiddenNow = (window.__akiniBottomHidden && window.__akiniBottomHidden[t]) || 0;
+              var _atBottom = !_bottomHiddenNow && jn.scrollHeight - jn.scrollTop - jn.clientHeight < 150;
               if (!_atBottom) {
                 window.__akiniBottomHidden = window.__akiniBottomHidden || {};
                 window.__akiniBottomHidden[t] = (window.__akiniBottomHidden[t] || 0) + 1;
@@ -2771,6 +2769,12 @@ function tt(t, e, n) {
                     var h = jn.firstChild;
                     (jn.removeChild(h), 1 === h.nodeType && h.classList && h.classList.contains("msg-row") && _++);
                   }
+                  try {
+                    var _starts3 = (window.__akiniChatStart = window.__akiniChatStart || {});
+                    if (typeof _starts3[t] === "number") _starts3[t] += p;
+                    else _starts3[t] = Math.max(0, window.__akiniChatLog.count(t) - jn.querySelectorAll(".msg-row").length);
+                    window.__akiniShownRows[t] = window.__akiniChatLog.count(t) - _starts3[t];
+                  } catch (_trimStart) {}
                   V(t);
                 }
                 jn.scrollTop = jn.scrollHeight;
@@ -4690,11 +4694,13 @@ function Zt(t, e) {
                 }
               })(),
               En(),
-              /* 内存里还没有这份历史（冷启动/恢复未完成）：从 IDB 水合一次 */
-              !d &&
-                _idbStore.get("akini_chat_history_" + t, function (e) {
+              /* 即使同步快照里已有新消息，也必须再读完整历史对账；
+                 否则启动期残留的少量消息会挡住 IDB 里的双方完整记录。 */
+              window._idbStore && _idbStore.get &&
+              _idbStore.get("akini_chat_history_" + t, function (e) {
                   if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
                   if (!e || typeof e !== "string") {
+                    if (d) return;
                     /* IDB 里也没有：最后才退回旧的 localStorage 备份 */
                     try {
                       var _bk = localStorage.getItem("akini_chat_history_backup_" + t) || "";
@@ -4705,18 +4711,24 @@ function Zt(t, e) {
                       var _hb = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
                       if (!_hb) return;
                       W[t] = __akiniCapHistory(_hb, t, 150);
+                      window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
+                      window.__akiniBottomHidden[t] = 0;
                       f(_hb);
                     } catch (_bkE) {}
                     return;
                   }
                   try {
                     /* 内容刚从 IDB 读出来，和库里一致：不必写回，且它就是完整历史 */
-                    window.__akiniChatLog.replace(t, e, { silent: true, authoritative: true });
+                    window.__akiniChatLog.replace(t, e, { silent: true, authoritative: true, mergeAll: true });
                     window.__akiniChatTotal = window.__akiniChatTotal || {};
-                    window.__akiniChatTotal[t] = window.__akiniChatLog.count(t);
+                    var _newTotal = window.__akiniChatLog.count(t);
+                    window.__akiniChatTotal[t] = _newTotal;
                     var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
                     if (!_h) return;
                     W[t] = __akiniCapHistory(_h, t, 150);
+                    if (d && _newTotal === _totalRows && _h === d) return;
+                    window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
+                    window.__akiniBottomHidden[t] = 0;
                     f(_h);
                   } catch (_hE) {}
                 }),

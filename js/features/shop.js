@@ -526,13 +526,11 @@
             '</div><div class="msg-avatar">' +
             window.getMyAvatar() +
             "</div></div>";
-          U.appendChild(row);
-          window.akiniContacts.updateSession(ct.id, {
+          window.__akiniAppendMessageHTML(ct.id, row.outerHTML, {
             lastMsg: (isDel ? "【代付】" : "【赠送】") + _cur.name,
             lastTime: Date.now(),
             lastSenderAvatar: window.getMyAvatar() || "",
             lastSenderName: myName,
-            messagesHTML: U.innerHTML,
           });
           U.scrollTop = U.scrollHeight;
           // 随机结果：成功 98% / 拒绝 2%
@@ -582,9 +580,14 @@
       }
     });
     var U = document.getElementById("chatBody");
-    if (U && window.akiniContacts) {
+    if (U && window.akiniContacts && window.__akiniChatLog) {
       var activeId = window.akiniContacts.getActiveChatId();
-      if (activeId) window.akiniContacts.updateSession(activeId, { messagesHTML: U.innerHTML });
+      var changedRow = bubble && bubble.closest(".msg-row");
+      if (activeId && changedRow) {
+        window.__akiniChatLog.mapRows(activeId, function (h) {
+          return h.indexOf('id="' + cardId + '"') >= 0 ? changedRow.outerHTML : h;
+        });
+      }
     }
     addSystemMsg(activeId || "ta", isDel ? "对方已付款" : "对方已收下");
   };
@@ -610,9 +613,14 @@
       }
     });
     var U = document.getElementById("chatBody");
-    if (U && window.akiniContacts) {
+    if (U && window.akiniContacts && window.__akiniChatLog) {
       var activeId = window.akiniContacts.getActiveChatId();
-      if (activeId) window.akiniContacts.updateSession(activeId, { messagesHTML: U.innerHTML });
+      var changedRow = bubble && bubble.closest(".msg-row");
+      if (activeId && changedRow) {
+        window.__akiniChatLog.mapRows(activeId, function (h) {
+          return h.indexOf('id="' + cardId + '"') >= 0 ? changedRow.outerHTML : h;
+        });
+      }
     }
     addSystemMsg(
       (window.akiniContacts && window.akiniContacts.getActiveChatId()) || "ta",
@@ -693,29 +701,12 @@
         "</span>" +
         "</div>" +
         "</div></div></div>";
-      var session =
-        window.akiniContacts && window.akiniContacts.getSession ? window.akiniContacts.getSession(ct.id) : {};
-      var existingHTML = (session && session.messagesHTML) || "";
-      window.akiniContacts.updateSession(ct.id, {
-        messagesHTML: existingHTML + cardHtml,
+      window.__akiniAppendMessageHTML(ct.id, cardHtml, {
         lastMsg: (type === "delegate" ? "【代付】" : "【赠送】") + p.name,
         lastTime: Date.now(),
         lastSenderAvatar: ct.avatar || "",
         lastSenderName: ct.name || "对方",
       });
-      var activeId =
-        window.akiniContacts && window.akiniContacts.getActiveChatId ? window.akiniContacts.getActiveChatId() : null;
-      if (activeId === ct.id) {
-        var U = document.getElementById("chatBody");
-        if (U) {
-          var div = document.createElement("div");
-          div.innerHTML = cardHtml;
-          var row = div.firstChild;
-          U.appendChild(row);
-          U.scrollTop = U.scrollHeight;
-          window.akiniContacts.updateSession(ct.id, { messagesHTML: U.innerHTML });
-        }
-      }
       if (window.showInAppNotif) {
         window.showInAppNotif({
           app: "商店",

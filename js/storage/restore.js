@@ -901,6 +901,12 @@ window.__akiniRestoredDone = true;
       if (html.trim() !== "" && html.trim() !== "null" && html.trim() !== "undefined") return;
       var activeId = window.akiniContacts ? window.akiniContacts.getActiveChatId() : null;
       if (!activeId) return;
+      /* 恢复也走唯一的 openChat 渲染入口，由它统一对账、初始化分页窗口并绑定上滑加载。
+         直接 innerHTML 注入 150 条会绕过分页状态，表现为恢复后无法继续加载更早消息。 */
+      if (window.openChat) {
+        window.openChat(activeId, true);
+        return;
+      }
       var best = "";
       /* 冷启动只注入最近一批消息：整段历史（可能是几 MB）直接 innerHTML
          会让手机端内存瞬间翻倍，表现为"进去就闪退"。 */
