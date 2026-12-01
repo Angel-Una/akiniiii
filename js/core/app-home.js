@@ -398,7 +398,13 @@
                   }
                   c.rows.forEach(function (t) {
                     var e = t,
-                      i = (e.text || "").trim();
+                      i = (e.text || "").trim(),
+                      o = e.isMe ? n() : (d && e.name) || a();
+                    /* 总数统计双方所有消息，卡片、表情包、图片等也计入；
+                       TOP5 仍只对可展示的文字内容排序。 */
+                    g++;
+                    u[o] || (u[o] = { count: 0, words: {} });
+                    u[o].count++;
                     if (
                       i &&
                       "【转账】" !== i &&
@@ -408,13 +414,8 @@
                       "【语音】" !== i &&
                       "【红包】" !== i &&
                       0 !== i.indexOf("【")
-                    ) {
-                      g++;
-                      var o = e.isMe ? n() : (d && e.name) || a();
-                      (u[o] || (u[o] = { count: 0, words: {} }),
-                        u[o].count++,
-                        e.text && (u[o].words[e.text] = (u[o].words[e.text] || 0) + 1));
-                    } else 0;
+                    )
+                      e.text && (u[o].words[e.text] = (u[o].words[e.text] || 0) + 1);
                   });
                   var p = Object.keys(u)
                       .map(function (e) {
@@ -632,6 +633,32 @@
         }),
           v());
       } else s("请先进入一个聊天");
+    };
+    var _openRecordPanel = window.__akiniOpenRecordPanel;
+    window.__akiniOpenRecordPanel = function (tab) {
+      _openRecordPanel(tab);
+      var panel = m,
+        chatId = i();
+      if (!panel || !chatId || !window.__akiniChatLog || !window.__akiniChatLog.hydrate) return;
+      /* 总结不能拿尚未水合的短快照直接出结果；搜索和收藏也共用这次完整对账。 */
+      if ("stats" === f) {
+        var loading = panel.querySelector("#crContent");
+        loading && (loading.innerHTML = y("正在整理完整聊天记录…"));
+      }
+      window.__akiniChatLog.hydrate(chatId, function () {
+        if (m !== panel || i() !== chatId) return;
+        var oldInput = panel.querySelector("#crSearchInput"),
+          query = oldInput ? oldInput.value : "";
+        _recCache.key = "";
+        v();
+        if ("search" === f && query) {
+          var input = panel.querySelector("#crSearchInput");
+          if (input) {
+            input.value = query;
+            x(query);
+          }
+        }
+      });
     };
     var k = !1;
     function _(t) {

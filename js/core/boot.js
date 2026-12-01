@@ -312,14 +312,6 @@ window.__akiniPerfMark = function () {};
         try { window._idbStore && window._idbStore.backupAll && window._idbStore.backupAll(); } catch (e) {}
       }, 3e3);
     }
-    function trimChatHistory(html, keep) {
-      if (!html) return html;
-      if ((html.match(/<div[^>]*class="msg-row/g) || []).length <= keep) return html;
-      for (var n = 0, i = html.length; -1 !== (i = html.lastIndexOf('<div class="msg-row', i - 1));) {
-        if (++n === keep + 1) return html.slice(i);
-      }
-      return html;
-    }
     function writeFallback(k, v) {
       fb()[k] = v;
       try {
@@ -354,22 +346,11 @@ window.__akiniPerfMark = function () {};
         return out;
       } catch (e) {
         if (!isLS(this)) throw e; // sessionStorage 等保持原生行为
-        /* 配额溢出：备份 → 修剪聊天历史备份键 → 重试一次（原先在 core-main 重写 localStorage.setItem） */
+        /* 配额不足时只把当前值转入 IndexedDB 兜底，绝不裁剪或删除聊天备份。 */
         try {
           try {
             window._idbStore && window._idbStore.backupAll && window._idbStore.backupAll();
           } catch (e1) {}
-          for (var d = localStorage.length - 1; d >= 0; d--) {
-            var u = localStorage.key(d);
-            if (u && 0 === u.indexOf("akini_chat_history_backup_")) {
-              try {
-                var m = prevGet.call(localStorage, u);
-                var w = trimChatHistory(m, 200);
-                if (m && w !== m) prevSet.call(localStorage, u, w);
-                else prevRm.call(localStorage, u);
-              } catch (e3) {}
-            }
-          }
           var out2 = prevSet.call(this, k, v);
           afterWrite(k);
           return out2;

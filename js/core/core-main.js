@@ -2354,6 +2354,9 @@ function V(t) {
                       jn.__akiniAutoLoading = !1;
                     }, 400);
                   }
+                  /* 顶部事件只处理向前加载；继续执行底部恢复会把刚裁掉的
+                     最新消息立即补回，并再次裁顶，表现为始终卡在原地。 */
+                  return;
                 } else jn.scrollTop > 40 && (jn.__akiniPullArmed = !1);
                 var _hidden = (window.__akiniBottomHidden && window.__akiniBottomHidden[t]) || 0;
                 if (_hidden > 0 && jn.scrollHeight - jn.scrollTop - jn.clientHeight < 80) {
@@ -2369,7 +2372,9 @@ function V(t) {
                     try {
                       _slice = Gt(_slice, t);
                     } catch (_gterr) {}
+                    var _beforeBottomTop = jn.scrollTop;
                     jn.insertAdjacentHTML("beforeend", _slice);
+                    var _heightWithSlice = jn.scrollHeight;
                     try {
                       window.__akiniMedia && window.__akiniMedia.resolve(jn);
 window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
@@ -2393,19 +2398,25 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
                       _starts2[t] = _beforeStart + _cutTop;
                       window.__akiniShownRows[t] = _total2 - _starts2[t];
                     }
+                    /* 向下补新消息若同时裁掉顶部行，要扣除被裁高度，保持当前可视消息不跳动。 */
+                    var _removedTopHeight = _heightWithSlice - jn.scrollHeight;
+                    if (_removedTopHeight > 0)
+                      jn.scrollTop = Math.max(0, _beforeBottomTop - _removedTopHeight);
                   }
                 }
               }),
               (jn.__akiniPullTsFn = function (t) {
                 try {
                   jn.__akiniPullStartY = t.touches && t.touches[0] ? t.touches[0].clientY : 0;
+                  /* 已经停在顶部时不会再产生 scroll 事件，触摸开始就直接武装加载。 */
+                  if (jn.scrollTop <= 50) jn.__akiniPullArmed = !0;
                 } catch (t) {}
               }),
               (jn.__akiniPullTmFn = function (e) {
                 try {
                   if (!jn.__akiniPullArmed) return;
                   if (jn.scrollTop > 50) return;
-                  if ((e.touches && e.touches[0] ? e.touches[0].clientY : 0) - (jn.__akiniPullStartY || 0) > 60) {
+                  if ((e.touches && e.touches[0] ? e.touches[0].clientY : 0) - (jn.__akiniPullStartY || 0) > 24) {
                     jn.__akiniPullArmed = !1;
                     var n = Date.now();
                     if (n - (jn.__akiniPullLastLoad || 0) < 500) return;
@@ -4694,43 +4705,22 @@ function Zt(t, e) {
                 }
               })(),
               En(),
-              /* 即使同步快照里已有新消息，也必须再读完整历史对账；
-                 否则启动期残留的少量消息会挡住 IDB 里的双方完整记录。 */
-              window._idbStore && _idbStore.get &&
-              _idbStore.get("akini_chat_history_" + t, function (e) {
+              /* 主键、备份和当前内存统一对账；即使主键已有少量消息，
+                 也不能挡住备份里更早、更完整的双方历史。 */
+              window.__akiniChatLog &&
+                window.__akiniChatLog.hydrate &&
+                window.__akiniChatLog.hydrate(t, function () {
                   if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
-                  if (!e || typeof e !== "string") {
-                    if (d) return;
-                    /* IDB 里也没有：最后才退回旧的 localStorage 备份 */
-                    try {
-                      var _bk = localStorage.getItem("akini_chat_history_backup_" + t) || "";
-                      if (!_bk || !window.__akiniChatLog) return;
-                      window.__akiniChatLog.replace(t, _bk, { authoritative: true });
-                      window.__akiniChatTotal = window.__akiniChatTotal || {};
-                      window.__akiniChatTotal[t] = window.__akiniChatLog.count(t);
-                      var _hb = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
-                      if (!_hb) return;
-                      W[t] = __akiniCapHistory(_hb, t, 150);
-                      window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
-                      window.__akiniBottomHidden[t] = 0;
-                      f(_hb);
-                    } catch (_bkE) {}
-                    return;
-                  }
-                  try {
-                    /* 内容刚从 IDB 读出来，和库里一致：不必写回，且它就是完整历史 */
-                    window.__akiniChatLog.replace(t, e, { silent: true, authoritative: true, mergeAll: true });
-                    window.__akiniChatTotal = window.__akiniChatTotal || {};
-                    var _newTotal = window.__akiniChatLog.count(t);
-                    window.__akiniChatTotal[t] = _newTotal;
-                    var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
-                    if (!_h) return;
-                    W[t] = __akiniCapHistory(_h, t, 150);
-                    if (d && _newTotal === _totalRows && _h === d) return;
-                    window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
-                    window.__akiniBottomHidden[t] = 0;
-                    f(_h);
-                  } catch (_hE) {}
+                  window.__akiniChatTotal = window.__akiniChatTotal || {};
+                  var _newTotal = window.__akiniChatLog.count(t);
+                  window.__akiniChatTotal[t] = _newTotal;
+                  var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
+                  if (!_h) return;
+                  W[t] = __akiniCapHistory(_h, t, 150);
+                  if (d && _newTotal === _totalRows && _h === d) return;
+                  window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
+                  window.__akiniBottomHidden[t] = 0;
+                  f(_h);
                 }),
               te(),
               N());

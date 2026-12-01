@@ -537,6 +537,107 @@
     replace(id, s);
   }
 
+  var _hydrating = {};
+  /* 按需对账完整历史：主键可能只是近期增量，备份反而保存着更长的旧记录。
+     所有快照按消息身份合并，最长快照作为基底，避免短主键挡住完整历史。 */
+  function hydrate(id, callback) {
+    if (!id) {
+      if (callback) callback(0);
+      return;
+    }
+    if (_hydrating[id]) {
+      if (callback) _hydrating[id].push(callback);
+      return;
+    }
+    _hydrating[id] = callback ? [callback] : [];
+    var snapshots = [];
+    var primaryCount = 0;
+    var pending = 1;
+    var finished = false;
+    function collect(raw, isPrimary) {
+      var rows = normalize(raw);
+      if (isPrimary) primaryCount = Math.max(primaryCount, rows.length);
+      if (rows.length) snapshots.push(rows);
+    }
+    function readLocal(k) {
+      try {
+        if (window.akiniStore && window.akiniStore.rawLSGet) {
+          var raw = window.akiniStore.rawLSGet(k);
+          if (raw) return raw;
+        }
+        /* 配额兜底或存储层接管后，最新快照可能只在内存镜像里；
+           原始 LS 读空不能直接当成备份不存在。 */
+        if (window.akiniStore && window.akiniStore.memoryGet) {
+          var mem = window.akiniStore.memoryGet(k);
+          if (mem) return mem;
+        }
+        return localStorage.getItem(k) || "";
+      } catch (e) {
+        return "";
+      }
+    }
+    function finish() {
+      if (finished) return;
+      finished = true;
+      try {
+        if (snapshots.length) {
+          snapshots.sort(function (a, b) {
+            return b.length - a.length;
+          });
+          var merged = snapshots[0];
+          for (var i = 1; i < snapshots.length; i++) merged = mergeRows(merged, snapshots[i]);
+          var previousTotal = count(id);
+          replace(id, merged, { silent: true, authoritative: true, mergeAll: true });
+          var hydratedTotal = count(id);
+          /* 面板触发恢复时聊天可能已经打开：旧快照之前补回的历史要计入分页起点，
+             否则下一次上滑会再次取到同一批消息。 */
+          try {
+            var starts = window.__akiniChatStart;
+            if (starts && typeof starts[id] === "number" && hydratedTotal > previousTotal)
+              starts[id] += hydratedTotal - previousTotal;
+            window.__akiniChatTotal = window.__akiniChatTotal || {};
+            window.__akiniChatTotal[id] = hydratedTotal;
+          } catch (e) {}
+          if (hydratedTotal > primaryCount) persistSoon(id);
+        }
+      } catch (e) {}
+      var callbacks = _hydrating[id] || [];
+      delete _hydrating[id];
+      var total = count(id);
+      callbacks.forEach(function (cb) {
+        try {
+          cb(total);
+        } catch (e) {}
+      });
+    }
+    function readIdb(k, isPrimary) {
+      pending++;
+      try {
+        window._idbStore.get(k, function (raw) {
+          try {
+            collect(raw || "", isPrimary);
+          } catch (e) {}
+          pending--;
+          if (!pending) finish();
+        });
+      } catch (e) {
+        pending--;
+        if (!pending) finish();
+      }
+    }
+    try {
+      collect(readRaw(id), true);
+      collect(readLocal("akini_chat_history_backup_" + id), false);
+      collect(readLocal("akini_full_backup_" + id), false);
+      if (window._idbStore && window._idbStore.get) {
+        readIdb(key(id), true);
+        readIdb("akini_chat_history_backup_" + id, false);
+      }
+    } catch (e) {}
+    pending--;
+    if (!pending) finish();
+  }
+
   function flush() {
     var ids = Object.keys(_dirty);
     for (var i = 0; i < ids.length; i++) {
@@ -620,6 +721,7 @@
     tail: tail,
     range: range,
     count: count,
+    hydrate: hydrate,
     last: last,
     append: append,
     replace: replace,
