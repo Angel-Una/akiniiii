@@ -4004,7 +4004,23 @@ function zt(t, e) {
                   '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">'
                 : t.length <= 4 && t.indexOf("/") < 0 && !/\s/.test(t)
                   ? '<span style="font-size:' + Math.round(0.55 * e) + 'px;">' + t + "</span>"
-                  : window.__akiniLineAvatarImg());
+                  /* 对齐 ZY：头像 token 走 getSync 同步拿缓存，首次渲染就显示真实图。
+                     之前直接回退到线条占位图，要等异步 resolve 才变成真实头像 → 列表页头像空白几秒。 */
+                  : (function () {
+                      try {
+                        var _src =
+                          window.__akiniMedia && window.__akiniMedia.getSync
+                            ? window.__akiniMedia.getSync(t)
+                            : null;
+                        if (_src && 0 === _src.indexOf("data:image"))
+                          return (
+                            '<img src="' +
+                            _src.replace(/"/g, "&quot;") +
+                            '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">'
+                          );
+                      } catch (_ztSyncErr) {}
+                      return window.__akiniLineAvatarImg();
+                    })());
       }
 window.__akiniAvatarHtml = zt;
 function jt(t, e) {
@@ -4670,60 +4686,44 @@ function Zt(t, e) {
             window.__akiniChatTotal[t] = _totalRows || __akiniCountMsgRowsFast(d);
             f(d);
           };
-          if (__mhKeys.length && window.__akiniMedia) {
-            var __pend = __mhKeys.length,
-              __fin = !1;
-            var __doRender = function () {
-              if (!__fin) {
-                __fin = !0;
-                __renderChatNow();
+          /* 对齐 ZY：立刻同步渲染（占位图先上屏），图片异步 resolve 后再 patch。
+             之前是等所有 data-mh hash resolve 完才渲染 → 点进聊天卡顿 + 内容闪烁空白。 */
+          __renderChatNow();
+          try {
+            if (__mhKeys.length && window.__akiniMedia && window.__akiniMedia.resolve && jn)
+              window.__akiniMedia.resolve(jn);
+          } catch (_rz) {}
+          (function () {
+            var e = window.__akiniPendingReplyMap && window.__akiniPendingReplyMap[t];
+            if (e && e.count > 0 && (!window.__akiniToggleOn || window.__akiniToggleOn("contactReplyToggle", !0))) {
+              if (window.__akiniTypingMap && window.__akiniTypingMap[t]) {
+                window.__akiniTypingMap[t].timer && clearTimeout(window.__akiniTypingMap[t].timer);
+                try {
+                  window.__akiniTypingMap[t].row && window.__akiniTypingMap[t].row.remove();
+                } catch (t) {}
+                delete window.__akiniTypingMap[t];
               }
-            };
-            __mhKeys.forEach(function (k) {
-              try {
-                window.__akiniMedia.get(k, function () {
-                  if (--__pend <= 0) __doRender();
-                });
-              } catch (e) {
-                if (--__pend <= 0) __doRender();
-              }
-            });
-            setTimeout(__doRender, 80);
-          } else
-            (__renderChatNow(),
-              (function () {
-                var e = window.__akiniPendingReplyMap && window.__akiniPendingReplyMap[t];
-                if (e && e.count > 0 && (!window.__akiniToggleOn || window.__akiniToggleOn("contactReplyToggle", !0))) {
-                  if (window.__akiniTypingMap && window.__akiniTypingMap[t]) {
-                    window.__akiniTypingMap[t].timer && clearTimeout(window.__akiniTypingMap[t].timer);
-                    try {
-                      window.__akiniTypingMap[t].row && window.__akiniTypingMap[t].row.remove();
-                    } catch (t) {}
-                    delete window.__akiniTypingMap[t];
-                  }
-                  O(t, e.memberId);
-                }
-              })(),
-              En(),
-              /* 主键、备份和当前内存统一对账；即使主键已有少量消息，
-                 也不能挡住备份里更早、更完整的双方历史。 */
-              window.__akiniChatLog &&
-                window.__akiniChatLog.hydrate &&
-                window.__akiniChatLog.hydrate(t, function () {
-                  if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
-                  window.__akiniChatTotal = window.__akiniChatTotal || {};
-                  var _newTotal = window.__akiniChatLog.count(t);
-                  window.__akiniChatTotal[t] = _newTotal;
-                  var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
-                  if (!_h) return;
-                  W[t] = __akiniCapHistory(_h, t, 150);
-                  if (d && _newTotal === _totalRows && _h === d) return;
-                  window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
-                  window.__akiniBottomHidden[t] = 0;
-                  f(_h);
-                }),
-              te(),
-              N());
+              O(t, e.memberId);
+            }
+          })(),
+            En(),
+            window.__akiniChatLog &&
+              window.__akiniChatLog.hydrate &&
+              window.__akiniChatLog.hydrate(t, function () {
+                if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
+                window.__akiniChatTotal = window.__akiniChatTotal || {};
+                var _newTotal = window.__akiniChatLog.count(t);
+                window.__akiniChatTotal[t] = _newTotal;
+                var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
+                if (!_h) return;
+                W[t] = __akiniCapHistory(_h, t, 150);
+                if (d && _newTotal === _totalRows && _h === d) return;
+                window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
+                window.__akiniBottomHidden[t] = 0;
+                f(_h);
+              }),
+            te(),
+            N();
           var g = document.getElementById("typingIndicator");
           (g && (g.style.display = "none"),
             (function (_show) {
@@ -5354,7 +5354,8 @@ function je(t, e) {
                   (document.getElementById("emojiToggleBtn"),
                     i &&
                       ((i.style.display = "none"), (i.style.visibility = "hidden"), (i.style.pointerEvents = "none")),
-                    J());
+                    J(),
+                    window.akiniTriggerReply && window.akiniTriggerReply(e));
                 })(i);
               }),
               n.appendChild(a));
@@ -15268,7 +15269,7 @@ Vi = document.getElementById("transferBtn"),
             const t = document.getElementById("transferRecipientSelect");
             r = t ? t.value : "me";
           }
-          gn(i ? "me" : "ta", e, t, null, r);
+          (gn(i ? "me" : "ta", e, t, null, r), window.akiniTriggerReply && window.akiniTriggerReply());
         }),
         c(document.getElementById("transferCancelBtn"), function () {
           Xi && (Xi.style.display = "none");
@@ -15359,7 +15360,8 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight));
+            (jn.scrollTop = jn.scrollHeight),
+            window.akiniTriggerReply && window.akiniTriggerReply());
         }),
         (window.refundTransfer = function (t) {
           const e = window._transferStates[t];
@@ -15379,7 +15381,8 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight));
+            (jn.scrollTop = jn.scrollHeight),
+            window.akiniTriggerReply && window.akiniTriggerReply());
         }),
         (function () {
           const t = document.getElementById("tdModal");
