@@ -198,11 +198,12 @@
     "akini_favs_",
   ];
   /* 轻量模式（主屏幕 PWA / 连续闪退）下不必在冷启动就把这些「进页面才用得到」的图片
-     全部读进内存：聊天背景/ iCity 背景/ 表情包/ 聊天媒体/ 收藏/ 自定义音乐底图
+     全部读进内存：iCity 背景/ 表情包/ 聊天媒体/ 收藏/ 自定义音乐底图
      在各自页面都有异步回填（loadBgFromStorage / ct / __akiniMedia.get / _stkRead）。
-     头像、首页背景等首屏必需的图不在此列，仍随文本批次同步恢复。 */
+     头像、首页背景等首屏必需的图不在此列，仍随文本批次同步恢复。
+     注意：akini_chat_bg_ 已从延迟列表移除——聊天背景是「点进聊天就必须立刻看到」的关键图，
+     延迟恢复会导致每次重进网站打开聊天都闪空白。 */
   var _LITE_DEFER_IMG_PREFIXES = [
-    "akini_chat_bg_",
     "akini_icity_ta_bg_",
     "akini_icity_my_bg_",
     "akini_stickers_",
