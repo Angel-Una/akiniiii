@@ -100,9 +100,6 @@
   });
 
   refresh(true);
-  setTimeout(function () {
-    refresh(true);
-  }, 1200);
 })();
 
 (function () {

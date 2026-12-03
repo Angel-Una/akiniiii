@@ -374,7 +374,7 @@
     if (!_previewDirty) return;
     _previewDirty = false;
     try {
-      applyCss(localStorage.getItem(KEY) || "");
+      applyCss(readCss());
     } catch (e) {}
   };
   function updateBubblePreview() {
@@ -386,48 +386,38 @@
   }
   window.applyBubbleCss = applyCss;
 
-  /* 同步取 akini_bubble_css：优先 store.get（读 akiniStore 内存 / localStorage）→ localStorage 兜底。
-     store.js 现在是只读预热层，唯一数据源仍是 akiniStore。 */
-  var saved = "";
-  try {
-    if (window.store && typeof store.get === "function") saved = store.get(KEY) || "";
-  } catch (_e) {}
-  if (!saved) {
-    try { saved = localStorage.getItem(KEY) || ""; } catch (_e) {}
-  }
-  if (
-    !saved ||
-    saved === "null" ||
-    saved === "undefined" ||
-    !saved.trim() ||
-    saved.trim() === "null" ||
-    saved.trim() === "undefined"
-  )
-    saved = "";
-  if (input) input.value = saved;
-  /* 启动阶段只渲染、不回写：启动快照可能只是旧值兜底，
-     真正权威的样式要等存储层从 IndexedDB 对账完成后再取。 */
-  applyCss(saved, true);
-  /* localStorage 可能因配额丢失，从 IndexedDB 主键兜底恢复气泡 CSS（boot.js 已镜像） */
-  if (!saved && window._idbStore && window._idbStore.get) {
-    window._idbStore.get(KEY, function (v) {
-      if (v && v !== "null" && v !== "undefined" && v.trim() && v.trim() !== "null" && v.trim() !== "undefined") {
-        if (input) input.value = v;
-        applyCss(v);
-        try {
-          localStorage.setItem(KEY, v);
-        } catch (e) {}
-      }
-    });
+  /* 唯一读取入口：存储层内存（含 IndexedDB 对账结果）优先，其次 store 预热层，最后 LS。
+     配额写满时 LS 可能只剩空值或旧副本，不能作为权威来源。 */
+  function readCss() {
+    var v = "";
+    try {
+      if (window.akiniStore && window.akiniStore.memoryGet) v = window.akiniStore.memoryGet(KEY) || "";
+    } catch (_e) {}
+    if (!v) {
+      try {
+        if (window.store && typeof store.get === "function") v = store.get(KEY) || "";
+      } catch (_e2) {}
+    }
+    if (!v) {
+      try {
+        v = localStorage.getItem(KEY) || "";
+      } catch (_e3) {}
+    }
+    v = String(v || "");
+    if (v.trim() === "null" || v.trim() === "undefined") v = "";
+    return v;
   }
 
-  /* 启动快照可能用旧样式兜底；对账完成后以存储层/IDB 的真实值为准再刷一次，
-     避免「重进后自定义气泡美化回到之前的样式」。 */
+  var saved = readCss();
+  if (input) input.value = saved;
+  /* 启动阶段只渲染、不回写：此时存储层可能还没完成对账。 */
+  applyCss(saved, true);
+
+  /* 对账完成后以真实值再刷一次，避免「重进后自定义气泡美化回到之前的样式」。 */
   try {
     window.addEventListener("akini-storage-restored", function () {
       try {
-        var v = localStorage.getItem(KEY) || "";
-        if (v === "null" || v === "undefined") v = "";
+        var v = readCss();
         if (v === saved) return;
         saved = v;
         if (input) input.value = v;

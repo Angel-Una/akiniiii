@@ -10754,10 +10754,17 @@ window.__akiniBindSettingsControls = function () {
             if (window.__akiniLastHideFlush && t - window.__akiniLastHideFlush < 6e4) return;
             ((window.__akiniLastHideFlush = t), setTimeout(Ut, 0));
            }), window.__akiniOnVisible(function () {
-            /* 回前台只落盘，不按最近 25 条重绘非空聊天；新消息追加时已同步 DOM，
-               空聊天由 openChat/restore 恢复，避免把切前仍在显示的卡片裁掉。 */
+            /* 回前台先落盘，再补齐后台期间只写进完整历史的尾部消息。
+               不重渲染最近 25 条，避免把切前正在显示的卡片裁掉。 */
             try {
               window.__akiniChatLog && window.__akiniChatLog.flush();
+            } catch (t) {}
+            try {
+              setTimeout(function () {
+                try {
+                  window.__akiniCatchUpChat && window.__akiniCatchUpChat();
+                } catch (eC) {}
+              }, 60);
             } catch (t) {}
            }),
         (window._restoringChatHistory = !0),
@@ -23852,12 +23859,10 @@ window.__akiniPatchAvatarCell = function (t, e) {
     }
   }
 
+  /* 只注册全局入口：回前台由上面的生命周期回调统一调度，
+     避免再挂一个 visibilitychange 监听与恢复流程抢同一次重绘。 */
   window.__akiniCatchUpChat = catchUp;
   try {
-    window.__akiniOnVisible(function () {
-      /* 等可见态与页面切换动画稳定后再补，避免和恢复流程抢同一次重绘。 */
-      setTimeout(catchUp, 60);
-    });
     window.addEventListener("pageshow", function () {
       setTimeout(catchUp, 120);
     });
