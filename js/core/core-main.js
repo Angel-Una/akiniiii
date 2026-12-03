@@ -2522,7 +2522,11 @@ function X(t, e) {
                   _dv > _domMaxTs && (_domMaxTs = _dv);
                 }
               } catch (_dte) {}
-            if (_domMaxTs > 0 && !window.__akiniChatLog) {
+            /* 对齐 ZY：DOM 里已有内容时走增量插入，不做全量 innerHTML 重建。
+               之前的 !window.__akiniChatLog 条件导致有 chatLog 时永远全量重建 →
+               每次打开聊天/hydrate 回调都销毁全部 DOM → 卡顿 + 图片重新加载 → 闪烁。
+               现在只要 DOM 有内容（_domMaxTs > 0）就优先增量。 */
+            if (_domMaxTs > 0) {
               var _addSrc = __akiniChatSliceAfterTs(n, _domMaxTs);
               if (_addSrc) {
                 try {
