@@ -770,6 +770,10 @@
 
   // ---- standard 一致②：LS 写失败脏键集合——对账时这些键信 IDB，不信 LS 残留旧值 ----
   var _lsDirty = {};
+  /* 从本地小快照回填的键：只是「数据看起来丢了」时的兜底值。
+     如果 IndexedDB 里还有真实数据，必须以 IDB 为准；
+     否则快照里的旧头像/旧气泡样式会在重进时反过来覆盖 IDB 的新值。 */
+  var _snapFilled = {};
   try {
     var _d = JSON.parse(sessionStorage.getItem("akini_ls_dirty") || "[]");
     if (Array.isArray(_d))
@@ -1235,8 +1239,13 @@
           clearDirty(k);
         } else {
           markDirty(k);
-          /* 写入失败时保留 LS 里的旧值作为兜底；只有"体积超限没尝试写"才清掉旧值防陈旧覆盖 */
-          if (v.length > 900 * 1024) lsRemoveRaw(k);
+          /* 对账完成后新值已经排进 IDB，LS 里这份就是过期副本：删掉，
+             否则下次冷启动会拿旧头像/旧名字覆盖 IDB 里的新值。
+             尚未对账时新值只在 _preRestorePending，先保留 LS 旧值兜底。 */
+          if (_restored) {
+            lsRemoveRaw(k);
+            flushIdbQueue();
+          }
         }
       } else {
         markDirty(k);
@@ -1251,7 +1260,14 @@
         lsOk = lsSet(k, v);
       }
       if (lsOk) clearDirty(k);
-      else markDirty(k);
+      else {
+        markDirty(k);
+        /* 同上：对账完成后 LS 旧值已过期，留着会在下次冷启动反向覆盖 IDB 里的新值。 */
+        if (_restored) {
+          lsRemoveRaw(k);
+          flushIdbQueue();
+        }
+      }
     }
     if (isCriticalKey(k)) {
       if (!_restored) {
@@ -1606,7 +1622,9 @@ window.__akiniRestoreSettled = true;
           i += _BOOT_BATCH;
           var pending = batch.length;
           batch.forEach(function (k) {
-            if (_isDeferTextKey(k) && _lsCanServe(k)) {
+            /* 快照刚回填过的键不能因为「LS 有值」就跳过 IDB 对账：
+               那份值可能只是旧副本，IDB 里才是用户最后一次保存的新值。 */
+            if (_isDeferTextKey(k) && _lsCanServe(k) && !_snapFilled[k]) {
               _reconciledKeys[k] = 1;
               window.__akiniDeferredKeys[k] = 1;
               if (--pending <= 0) setTimeout(nextBatch, _BOOT_BATCH_DELAY);
@@ -1683,7 +1701,7 @@ window.__akiniRestoreSettled = true;
                    同样以 IDB 为准，否则真实数据会被默认值覆盖掉。 */
                 var _lsRealVal = _isRealVal(ls);
                 var _lsShell = _lsRealVal && _isShellValStorage(k, ls) && _isRealVal(v) && !_isShellValStorage(k, v);
-                var _lsDirtyHit = !!_lsDirty[k] || _lsShell;
+                var _lsDirtyHit = !!_lsDirty[k] || _lsShell || (!!_snapFilled[k] && _isRealVal(v));
                 var _lsReal = !_lsDirtyHit && _lsRealVal && ls !== "[]" && ls !== "{}" && ls !== "null";
                 // 【安卓/鸿蒙/iOS加固】空语义 IDB 值视为陈旧，若 LS 存有数据（哪怕只是默认值）则信 LS
                 if (_idbEmpty && _lsRealVal) {
@@ -2079,7 +2097,14 @@ _reconciledKeys = {};
               self.clearDirty(k);
             } else {
               self.markDirty(k);
-              if (_restored) flushIdbQueue();
+              /* 写入失败 = LS 里只剩过期旧值：确认新值已排进 IDB 后删掉，
+                 避免冷启动时旧值反向覆盖 IDB。 */
+              if (_restored) {
+                try {
+                  self.origRemove.call(rawLS, k);
+                } catch (eRmS) {}
+                flushIdbQueue();
+              }
             }
           }
         } catch (e) {}
@@ -2779,14 +2804,25 @@ window.__akiniRestoreSettled = true;
     return false;
   }
 
+  /* 快照回填只写内存 + localStorage，先不碰 IndexedDB：
+     回填值可能只是旧副本，如果立刻排入 IDB 写入队列，会在启动对账读到真值前把 IDB 覆盖成旧值。
+     等对账完成后由 flushSnapRepairs 以内存里的最终值统一补写。 */
   function fill(k, v) {
     memSet(k, v);
     if (k.indexOf("akini_chat_history") !== 0 && !isImg(k) && v.length <= 900 * 1024) {
+      /* 走原始 LS 写入（不经拦截器），避免这次「兜底回填」又被镜像进 IDB 覆盖真值 */
       try {
-        localStorage.setItem(k, v);
+        lsSet(k, v);
       } catch (e) {}
     }
-    queueIdb(k, v);
+  }
+  function flushSnapRepairs() {
+    Object.keys(_snapFilled).forEach(function (k) {
+      try {
+        var mv = memGet(k);
+        if (typeof mv === "string" && mv && !isImg(k)) queueIdb(k, mv);
+      } catch (e) {}
+    });
   }
 
   function applySnap(snap, why) {
@@ -2815,6 +2851,7 @@ window.__akiniRestoreSettled = true;
       } catch (eDA2) {}
       try {
         fill(k, sv);
+        _snapFilled[k] = snap.ts || Date.now();
         filled++;
       } catch (e3) {}
     });
@@ -2869,6 +2906,9 @@ window.__akiniRestoreSettled = true;
       try {
         if (_cur) applySnap(_cur, "启动对账后");
       } catch (e1) {}
+      try {
+        flushSnapRepairs();
+      } catch (eR) {}
       if (typeof _prevHook === "function") {
         try {
           _prevHook();

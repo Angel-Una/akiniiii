@@ -538,12 +538,25 @@
   }
 
   var _hydrating = {};
+  var _hydrated = {}; /* id -> 已对账完成时的行数 */
   /* 按需对账完整历史：主键可能只是近期增量，备份反而保存着更长的旧记录。
      所有快照按消息身份合并，最长快照作为基底，避免短主键挡住完整历史。 */
   function hydrate(id, callback) {
     if (!id) {
       if (callback) callback(0);
       return;
+    }
+    /* 本次会话已经对账过，且内存里的行数没有变少：直接复用，不再每次打开聊天都重读 IDB。
+       行数变少说明 LRU 把这份记录淘汰了，重新对账一次。 */
+    if (_hydrated[id]) {
+      var _cachedTotal = count(id);
+      if (_cachedTotal >= _hydrated[id]) {
+        if (callback) setTimeout(function () {
+          callback(_cachedTotal);
+        }, 0);
+        return;
+      }
+      delete _hydrated[id];
     }
     if (_hydrating[id]) {
       if (callback) _hydrating[id].push(callback);
@@ -604,6 +617,7 @@
       var callbacks = _hydrating[id] || [];
       delete _hydrating[id];
       var total = count(id);
+      if (total > 0) _hydrated[id] = total;
       callbacks.forEach(function (cb) {
         try {
           cb(total);
@@ -695,6 +709,7 @@
       delete _html[k];
       delete _size[k];
       delete _htmlSize[k];
+      delete _hydrated[k];
       var oi = _order.indexOf(k);
       if (oi >= 0) _order.splice(oi, 1);
       delete _persisting[k];
@@ -709,8 +724,31 @@
       _size = {};
       _htmlSize = {};
       _persisting = {};
+      _hydrated = {};
     }
   }
+
+  /* 启动对账完成后空闲预热当前会话：把首次点进聊天的 IDB 读取/合并挪到后台，
+     避免用户点开对话框时才解析几周的历史、感觉「每次进去都有延迟」。 */
+  try {
+    window.addEventListener("akini-storage-restored", function () {
+      var idle =
+        window.requestIdleCallback ||
+        function (fn) {
+          return setTimeout(fn, 1500);
+        };
+      idle(function () {
+        try {
+          if (document.hidden) return;
+          var id =
+            window.akiniContacts && window.akiniContacts.getActiveChatId
+              ? window.akiniContacts.getActiveChatId()
+              : null;
+          if (id) hydrate(id, function () {});
+        } catch (e) {}
+      });
+    });
+  } catch (e) {}
 
   window.__akiniChatLog = {
     key: key,

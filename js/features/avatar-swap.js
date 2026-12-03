@@ -80,7 +80,10 @@
     }
     window.addEventListener(ev, _forceOnce);
   });
-  window.addEventListener("akini-img-ready", _forceOnce);
+  /* 图片加载完成不需要强制重排：只在头像开关真的变化时重绘，避免每张图加载都触发一次整页调整。 */
+  window.addEventListener("akini-img-ready", function () {
+    refresh(false);
+  });
   window.addEventListener("akini-storage-restored", _forceOnce);
   /* 回前台/往返缓存恢复：不强制，只有开关真的变了才重绘 */
   window.__akiniOnVisible(function () { refresh(false); });
@@ -289,8 +292,10 @@
   window.addEventListener("akini-storage-restored", function () {
     schedule(true);
   });
+  /* 同上：图片就绪只做轻量同步（patchDom），不强制全量解析并改写历史头像。
+     真正换头像时会触发 akini-avatar-changed，那才是需要强制重写的场景。 */
   window.addEventListener("akini-img-ready", function () {
-    schedule(true);
+    schedule(false);
   });
   window.__akiniOnVisible(function () { schedule(false); });
   window.addEventListener("pageshow", function () {

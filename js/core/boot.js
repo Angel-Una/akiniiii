@@ -355,6 +355,11 @@ window.__akiniPerfMark = function () {};
           afterWrite(k);
           return out2;
         } catch (e4) {
+          /* 存储层已接管时把配额异常交回去：由它先清理大体积冗余键重试，
+             仍失败再记脏标记 + 落 IndexedDB。旧实现在这里静默兜底，
+             存储层误以为 LS 写成功了，旧值就永远留在 LS 里，
+             下次冷启动会用旧头像/旧气泡覆盖 IDB 里的新值。 */
+          if (window.akiniStore && window.akiniStore._queueIdbWrite) throw e4;
           writeFallback(k, v);
         }
       }

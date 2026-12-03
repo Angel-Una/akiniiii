@@ -289,7 +289,7 @@
     return { css: final, has: hasCss };
   }
 
-  function applyCss(css) {
+  function applyCss(css, noPersist) {
     var raw = css || "";
     /* 自愈：历史云/IDB 恢复链路曾把字面 "null" 写进存储——脏值会让 body 打开
        bubble-css-on（磨砂玻璃被清除）却注入无效 CSS，气泡全透明。检测到脏值立即视为空、
@@ -331,9 +331,14 @@
         }
       }
     } catch (e) {}
-    try {
-      localStorage.setItem(KEY, raw);
-    } catch (e) {}
+    /* 启动恢复阶段不能回写：此时 store 可能还没从 IndexedDB 水合完成，
+       把空值写回去会覆盖掉用户已保存的自定义气泡样式，重进后看起来就是「美化回退了」。
+       用户在设置页主动应用/清除时仍然正常持久化。 */
+    if (!noPersist) {
+      try {
+        localStorage.setItem(KEY, raw);
+      } catch (e) {}
+    }
     _previewDirty = false;
     /* 刷新当前聊天渲染与美化页预览，让新样式立即生效 */
     try {
@@ -400,7 +405,9 @@
   )
     saved = "";
   if (input) input.value = saved;
-  applyCss(saved);
+  /* 启动阶段只渲染、不回写：启动快照可能只是旧值兜底，
+     真正权威的样式要等存储层从 IndexedDB 对账完成后再取。 */
+  applyCss(saved, true);
   /* localStorage 可能因配额丢失，从 IndexedDB 主键兜底恢复气泡 CSS（boot.js 已镜像） */
   if (!saved && window._idbStore && window._idbStore.get) {
     window._idbStore.get(KEY, function (v) {
@@ -413,6 +420,21 @@
       }
     });
   }
+
+  /* 启动快照可能用旧样式兜底；对账完成后以存储层/IDB 的真实值为准再刷一次，
+     避免「重进后自定义气泡美化回到之前的样式」。 */
+  try {
+    window.addEventListener("akini-storage-restored", function () {
+      try {
+        var v = localStorage.getItem(KEY) || "";
+        if (v === "null" || v === "undefined") v = "";
+        if (v === saved) return;
+        saved = v;
+        if (input) input.value = v;
+        applyCss(v, true);
+      } catch (e) {}
+    });
+  } catch (e) {}
 
   if (input) {
     input.addEventListener("input", function () {

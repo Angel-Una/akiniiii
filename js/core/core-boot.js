@@ -396,6 +396,22 @@
     var t = {},
       e = [],
       n = 0;
+    /* 头像专用的同步缓存：头像 base64 会被外置成 data-mh 占位，
+       而通用 8MB 媒体缓存会在切后台时被裁剪。头像只有一两个 hash、体积很小，
+       单独常驻一份就能在回前台/重渲染时同步上屏，避免「头像先空白、一两秒后才出现」。 */
+    var _av = {},
+      _avQ = [];
+    function _avPut(k, v) {
+      try {
+        if (!k || !v || _av[k]) return;
+        _av[k] = v;
+        _avQ.push(k);
+        while (_avQ.length > 32) {
+          var old = _avQ.shift();
+          if (old) delete _av[old];
+        }
+      } catch (e) {}
+    }
     return {
       PLACEHOLDER: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
       flushHalf: function () {
@@ -442,6 +458,8 @@
       },
       get: function (i, a) {
         if (t[i]) return a(t[i]);
+        /* 头像缓存命中：同步回调，打开聊天时不再为占位图等待 IDB。 */
+        if (_av[i]) return a(_av[i]);
         var o = !1,
           r = function (r) {
             o ||
@@ -515,6 +533,7 @@
       },
       getSync: function (e) {
         if (t[e]) return t[e];
+        if (_av[e]) return _av[e];
         try {
           var n = "";
           try {
@@ -530,6 +549,11 @@
             (function (t) {
               var n = t.getAttribute("data-mh");
               if (!n || t.__mhDone || (t.classList && t.classList.contains("akini-media-missing"))) return;
+              if (_av[n]) {
+                __akiniGuardSrc(t, _av[n]);
+                t.__mhDone = !0;
+                return;
+              }
               /* 不再维护独立的 resolveSrcCache：它会把最多 200 张图片的 data URL
                  再各存一份（可达几十 MB，且与 __akiniMedia 自带的 8MB 缓存重复）。
                  命中缓存由 __akiniMedia.get 内部的 8MB 缓存负责，未命中才读 IDB。 */
@@ -539,6 +563,9 @@
                     if (e) {
                       __akiniGuardSrc(t, e);
                       t.__mhDone = !0;
+                      try {
+                        if (t.closest && t.closest(".msg-avatar")) _avPut(n, e);
+                      } catch (_avE) {}
                       return;
                     }
                     if (o < i.length) {
