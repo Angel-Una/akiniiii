@@ -26,7 +26,18 @@
       } catch (e) {}
     }
   }
-  restoreAvatar();
+  /* 等存储对账完成后再迁移旧 iCity 头像：
+     启动瞬间 memory/IDB 还没读回来，此时「新头像为空」可能只是假象，
+     直接把旧值写进去会把用户后来设置的新头像覆盖掉。 */
+  if (window.__akiniStorageRestored) {
+    restoreAvatar();
+  } else {
+    try {
+      window.addEventListener("akini-storage-restored", restoreAvatar, { once: true });
+    } catch (e) {
+      restoreAvatar();
+    }
+  }
   function compress(file, cb) {
     window.__akiniCropImageSquare(file, cb, 300);
   }
@@ -572,18 +583,21 @@
         var orig = "akini_app_icon_" + k.slice("akini_iconvault_".length);
         if (_empty(localStorage.getItem(orig))) {
           try {
-            var exists = false;
-            try {
-              if (window._idbStore && window._idbStore.get) {
-                window._idbStore.get(orig, function (v) {
-                  if (v) exists = true;
-                });
-              }
-            } catch (eP) {}
-            if (!exists) {
+            var vault = localStorage.getItem(k);
+            /* _idbStore.get 是异步的，不能用同步变量判断。
+               旧写法在回调执行前就认为「IDB 里没有」，于是每次启动都拿图标保险箱里的旧图
+               覆盖掉 IDB 里用户最新设置的图标 —— 表现为重进后图标变回之前的样子。 */
+            var applyVault = function () {
               try {
-                localStorage.setItem(orig, localStorage.getItem(k));
-              } catch (e) {}
+                localStorage.setItem(orig, vault);
+              } catch (eA) {}
+            };
+            if (window._idbStore && window._idbStore.get) {
+              window._idbStore.get(orig, function (v) {
+                if (!v) applyVault();
+              });
+            } else {
+              applyVault();
             }
           } catch (e) {}
         }
