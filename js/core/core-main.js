@@ -4693,18 +4693,22 @@ function Zt(t, e) {
             if (__mhKeys.length && window.__akiniMedia && window.__akiniMedia.resolve && jn)
               window.__akiniMedia.resolve(jn);
           } catch (_rz) {}
+          /* 不再在 openChat 里根据 pendingReplyMap 主动调 O()。
+             真正的回复安排由 j() 内部的 readTimer → O() → typingTimer 链路负责；
+             打开聊天只是查看，不应该触发 typing 指示器或重新安排 timer。 */
           (function () {
-            var e = window.__akiniPendingReplyMap && window.__akiniPendingReplyMap[t];
-            if (e && e.count > 0 && (!window.__akiniToggleOn || window.__akiniToggleOn("contactReplyToggle", !0))) {
+            /* 仅清理过期 typing 视觉，不安排新回复 */
+            try {
               if (window.__akiniTypingMap && window.__akiniTypingMap[t]) {
-                window.__akiniTypingMap[t].timer && clearTimeout(window.__akiniTypingMap[t].timer);
-                try {
-                  window.__akiniTypingMap[t].row && window.__akiniTypingMap[t].row.remove();
-                } catch (t) {}
-                delete window.__akiniTypingMap[t];
+                var _tp = window.__akiniTypingMap[t];
+                /* 若 typing 是 5 分钟前残留（来自上一次刷新前），清掉 */
+                if (_tp.ts && Date.now() - _tp.ts > 5 * 60 * 1000) {
+                  _tp.timer && clearTimeout(_tp.timer);
+                  try { _tp.row && _tp.row.remove(); } catch (_e) {}
+                  delete window.__akiniTypingMap[t];
+                }
               }
-              O(t, e.memberId);
-            }
+            } catch (_e) {}
           })(),
             En(),
             window.__akiniChatLog &&
@@ -4882,18 +4886,13 @@ function ee(t, cb) {
             _fin();
             return;
           }
-          /* 先解码再上屏：直接设 background-image 会先露一帧默认背景，
-             等浏览器解码完才替换 —— 这就是「先闪默认才是我设置的背景图」 */
+          /* 对齐 ZY：同步查到立刻上屏，不等 new Image 解码。
+             之前等 onload 才设置 → 解码期间用户看到空白/旧背景 → 闪烁。
+             浏览器对 background-image 本身就会异步解码，不需要我们再包一层 new Image。 */
           try {
-            var _im = new Image();
-            _im.onload = _im.onerror = function () {
-              a(i, !0);
-              _fin();
-            };
-            __akiniGuardSrc(_im, i);
-          } catch (_e1) {
-            a(i, !0), _fin();
-          }
+            a(i, !0);
+          } catch (_e1) {}
+          _fin();
           return;
         }
         /* 注意：这里绝对不能因为「同步没查到」就把已上屏的背景清掉。
@@ -4908,16 +4907,9 @@ function ee(t, cb) {
             } catch (t) {}
           if (n) {
             if (!e || e.getAttribute("data-current-bg") !== n) {
-              var i = new Image();
-              ((i.onload = function () {
-                /* 图片此时已解码完成，直接上屏（不走淡入），避免每次打开聊天先透明一帧 */
-                (window.akiniContacts && window.akiniContacts.getActiveChatId() !== t) || a(n, !0);
-                _fin();
-              }),
-                (i.onerror = function () {
-                  (a(""), _fin());
-                }),
-                __akiniGuardSrc(i, n));
+              /* 对齐 ZY：异步拿到也立刻上屏，浏览器后台解码。不再走 new Image onload 等待。 */
+              (window.akiniContacts && window.akiniContacts.getActiveChatId() !== t) || a(n, !0);
+              _fin();
             } else _fin();
           } else {
             /* 异步也没查到：只有「当前根本没有背景」时才清空。
@@ -14218,7 +14210,13 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                 let n = t.length ? '<div style="font-size:12px;color:#333;">♡ ' + t.join("、") + "</div>" : "",
                   i = c
                     .map((t, n) => {
-                      var i = "我" === String(t.author) || String(t.author) === f ? f : _cname,
+                      /* 用 authorId 判断评论归属：联系人评论都有 authorId=contact.id，
+                         我发的评论没有 authorId 字段。仅凭 author 名字判断会因为
+                         数据合并/迁移时 author 丢失而把我的评论显示成联系人名字。 */
+                      var _isContactComment = !!(t.authorId && t.authorId !== "me" && t.authorId !== "my");
+                      var i = _isContactComment
+                          ? _cname
+                          : f,
                         a = t.replyTo
                           ? "我" === String(t.replyTo) || String(t.replyTo) === f
                             ? f
@@ -14247,7 +14245,7 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                         '">' +
                         o +
                         (r
-                          ? '<img class="comment-sticker-img" src="' +
+                          ? '<img class="comment-sticker-img" loading="lazy" decoding="async" src="' +
                             r +
                             '" style="max-width:80px;max-height:80px;border-radius:6px;display:inline-block;vertical-align:middle;" alt=""/>'
                           : '<span style="color:#333;">' +
@@ -14283,7 +14281,7 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                     })(t.text) +
                     "</div>" +
                     (t.img
-                      ? '<div class="post-image"><img ' +
+                      ? '<div class="post-image"><img loading="lazy" decoding="async" ' +
                         (String(t.img).indexOf("akini-ref:") === 0
                           ? 'data-mref="' + String(t.img).slice(10) + '"'
                           : 'src="' + t.img + '"') +
@@ -16397,7 +16395,7 @@ Vi = document.getElementById("transferBtn"),
                             a +
                             '</div></div><div style="font-size:13px;color:#333;line-height:1.5;margin-top:2px;word-break:break-word;">' +
                             (o
-                              ? '<img class="comment-sticker-img" src="' +
+                              ? '<img class="comment-sticker-img" loading="lazy" decoding="async" src="' +
                                 o +
                                 '" style="max-width:80px;max-height:80px;border-radius:6px;display:block;" alt=""/>'
                               : t.text || (t.sticker ? "[表情包]" : "")) +
