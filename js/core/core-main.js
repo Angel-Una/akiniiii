@@ -15360,8 +15360,7 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight),
-            window.akiniTriggerReply && window.akiniTriggerReply());
+            (jn.scrollTop = jn.scrollHeight));
         }),
         (window.refundTransfer = function (t) {
           const e = window._transferStates[t];
@@ -15381,8 +15380,7 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight),
-            window.akiniTriggerReply && window.akiniTriggerReply());
+            (jn.scrollTop = jn.scrollHeight));
         }),
         (function () {
           const t = document.getElementById("tdModal");
