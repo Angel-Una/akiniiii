@@ -535,10 +535,6 @@
             lastSenderName: myName,
           });
           U.scrollTop = U.scrollHeight;
-          // 触发对方回复（和文字/拍一拍/转账保持一致）
-          try {
-            if (window.akiniTriggerReply) window.akiniTriggerReply(ct.id);
-          } catch (_rErr) {}
           // 随机结果：成功 98% / 拒绝 2%
           if (!success) {
             // 拒绝：2-5秒后状态变为拒收款/拒接收

@@ -5354,8 +5354,7 @@ function je(t, e) {
                   (document.getElementById("emojiToggleBtn"),
                     i &&
                       ((i.style.display = "none"), (i.style.visibility = "hidden"), (i.style.pointerEvents = "none")),
-                    J(),
-                    window.akiniTriggerReply && window.akiniTriggerReply(e));
+                    J());
                 })(i);
               }),
               n.appendChild(a));
@@ -15269,7 +15268,7 @@ Vi = document.getElementById("transferBtn"),
             const t = document.getElementById("transferRecipientSelect");
             r = t ? t.value : "me";
           }
-          (gn(i ? "me" : "ta", e, t, null, r), window.akiniTriggerReply && window.akiniTriggerReply());
+          gn(i ? "me" : "ta", e, t, null, r);
         }),
         c(document.getElementById("transferCancelBtn"), function () {
           Xi && (Xi.style.display = "none");
@@ -15360,8 +15359,7 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight),
-            window.akiniTriggerReply && window.akiniTriggerReply());
+            (jn.scrollTop = jn.scrollHeight));
         }),
         (window.refundTransfer = function (t) {
           const e = window._transferStates[t];
@@ -15381,8 +15379,7 @@ Vi = document.getElementById("transferBtn"),
                 lastTime: Date.now(),
               }),
             K(),
-            (jn.scrollTop = jn.scrollHeight),
-            window.akiniTriggerReply && window.akiniTriggerReply());
+            (jn.scrollTop = jn.scrollHeight));
         }),
         (function () {
           const t = document.getElementById("tdModal");
