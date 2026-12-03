@@ -1243,8 +1243,9 @@
         lsRemoveRaw(k);
       }
     } else {
-      /* 小图同样不写 localStorage：图片的唯一权威副本是内存 + IndexedDB */
-      if (isImgKey(k)) {
+      /* 头像/首页背景等关键小图必须保留一份 localStorage 同步副本：
+         否则 IndexedDB 异步事务尚未落盘时重进页面，会从旧 IDB 恢复，表现为头像/背景回退。 */
+      if (isImgKey(k) && !_isEssentialImgKey(k) && !_keepInLs(k)) {
         lsRemoveRaw(k);
         lsOk = true;
       } else {
@@ -1748,10 +1749,11 @@ window.__akiniRestoreSettled = true;
                   queueIdbWrite(k, _ref); // 更完整的聊天记录写回 IDB
                 } else if (_lsReal) {
                   if (isImgKey(k)) {
-                    /* 原生 模型：图片只在 IndexedDB，LS 里的残留副本一律清掉；
-                       IDB 有真实值时以 IDB 为准，绝不拿 LS 残值覆盖 */
+                    /* 图片权威副本在内存 + IDB；但只要 LS 里有更新值（例如刚换完头像，
+                       IDB 异步事务还没来得及落盘），就必须先把 LS 新值写回 IDB，再清 LS。
+                       旧逻辑只在 IDB 为空时才写，结果下一次启动会重新读到旧头像。 */
                     lsRemoveRaw(k);
-                    if (_idbEmpty) queueIdbWrite(k, ls);
+                    if (ls !== v) queueIdbWrite(k, ls);
                   } else if (_isChatKey || _MEDIA_KEYS[_ks2]) {
                     if (_isChatKey ? _chatRowsCount(ls) > _chatRowsCount(v) : ls.length > v.length) {
                       queueIdbWrite(k, ls);

@@ -4670,60 +4670,53 @@ function Zt(t, e) {
             window.__akiniChatTotal[t] = _totalRows || __akiniCountMsgRowsFast(d);
             f(d);
           };
-          if (__mhKeys.length && window.__akiniMedia) {
-            var __pend = __mhKeys.length,
-              __fin = !1;
-            var __doRender = function () {
-              if (!__fin) {
-                __fin = !0;
-                __renderChatNow();
+          /* 先把已有消息立即画出来，不再等外置媒体的 IndexedDB 回调；
+             图片占位随后由 X/__akiniMedia 异步补齐，避免每次进聊天都先卡一下。 */
+          __renderChatNow(),
+            (function () {
+              var e = window.__akiniPendingReplyMap && window.__akiniPendingReplyMap[t];
+              if (e && e.count > 0 && (!window.__akiniToggleOn || window.__akiniToggleOn("contactReplyToggle", !0))) {
+                if (window.__akiniTypingMap && window.__akiniTypingMap[t]) {
+                  window.__akiniTypingMap[t].timer && clearTimeout(window.__akiniTypingMap[t].timer);
+                  try {
+                    window.__akiniTypingMap[t].row && window.__akiniTypingMap[t].row.remove();
+                  } catch (t) {}
+                  delete window.__akiniTypingMap[t];
+                }
+                O(t, e.memberId);
               }
-            };
+            })(),
+            En(),
+            /* 主键、备份和当前内存统一对账；即使主键已有少量消息，
+               也不能挡住备份里更早、更完整的双方历史。 */
+            window.__akiniChatLog &&
+              window.__akiniChatLog.hydrate &&
+              window.__akiniChatLog.hydrate(t, function () {
+                if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
+                window.__akiniChatTotal = window.__akiniChatTotal || {};
+                var _newTotal = window.__akiniChatLog.count(t);
+                window.__akiniChatTotal[t] = _newTotal;
+                var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
+                if (!_h) return;
+                W[t] = __akiniCapHistory(_h, t, 150);
+                if (d && _newTotal === _totalRows && _h === d) return;
+                window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
+                window.__akiniBottomHidden[t] = 0;
+                f(_h);
+              }),
+            te(),
+            N();
+          if (__mhKeys.length && window.__akiniMedia) {
             __mhKeys.forEach(function (k) {
               try {
                 window.__akiniMedia.get(k, function () {
-                  if (--__pend <= 0) __doRender();
+                  try {
+                    if (jn) window.__akiniMedia.resolve(jn);
+                  } catch (e) {}
                 });
-              } catch (e) {
-                if (--__pend <= 0) __doRender();
-              }
+              } catch (e) {}
             });
-            setTimeout(__doRender, 80);
-          } else
-            (__renderChatNow(),
-              (function () {
-                var e = window.__akiniPendingReplyMap && window.__akiniPendingReplyMap[t];
-                if (e && e.count > 0 && (!window.__akiniToggleOn || window.__akiniToggleOn("contactReplyToggle", !0))) {
-                  if (window.__akiniTypingMap && window.__akiniTypingMap[t]) {
-                    window.__akiniTypingMap[t].timer && clearTimeout(window.__akiniTypingMap[t].timer);
-                    try {
-                      window.__akiniTypingMap[t].row && window.__akiniTypingMap[t].row.remove();
-                    } catch (t) {}
-                    delete window.__akiniTypingMap[t];
-                  }
-                  O(t, e.memberId);
-                }
-              })(),
-              En(),
-              /* 主键、备份和当前内存统一对账；即使主键已有少量消息，
-                 也不能挡住备份里更早、更完整的双方历史。 */
-              window.__akiniChatLog &&
-                window.__akiniChatLog.hydrate &&
-                window.__akiniChatLog.hydrate(t, function () {
-                  if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
-                  window.__akiniChatTotal = window.__akiniChatTotal || {};
-                  var _newTotal = window.__akiniChatLog.count(t);
-                  window.__akiniChatTotal[t] = _newTotal;
-                  var _h = window.__akiniChatLog.tail(t, AKINI_CHAT_BATCH_SIZE);
-                  if (!_h) return;
-                  W[t] = __akiniCapHistory(_h, t, 150);
-                  if (d && _newTotal === _totalRows && _h === d) return;
-                  window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
-                  window.__akiniBottomHidden[t] = 0;
-                  f(_h);
-                }),
-              te(),
-              N());
+          }
           var g = document.getElementById("typingIndicator");
           (g && (g.style.display = "none"),
             (function (_show) {
@@ -4794,6 +4787,56 @@ function Zt(t, e) {
             }, 50));
         }
       }
+function __akiniRefreshActiveChatOnVisible() {
+        try {
+          if (document.hidden) return;
+          try {
+            En();
+          } catch (e) {}
+          try {
+            window.__akiniApplyHomeAvatars && window.__akiniApplyHomeAvatars("");
+          } catch (e) {}
+          try {
+            window.renderChatList && window.renderChatList();
+          } catch (e) {}
+          if (!jn || !window.akiniContacts || !window.__akiniChatLog) return;
+          var t = window.akiniContacts.getActiveChatId(),
+            page = document.getElementById("app-chat"),
+            chatShown = !page || page.classList.contains("show");
+          if (!t || !chatShown || jn.getAttribute("data-rendered-chat-id") !== String(t)) return;
+          var w = window.__akiniChatGen;
+          window.__akiniChatLog.hydrate(t, function () {
+            try {
+              if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
+              var hidden = (window.__akiniBottomHidden && window.__akiniBottomHidden[t]) || 0,
+                want = Math.max(AKINI_CHAT_BATCH_SIZE, (window.__akiniShownRows && window.__akiniShownRows[t]) || AKINI_CHAT_BATCH_SIZE),
+                h = window.__akiniChatLog.tail(t, want);
+              if (hidden > 0) {
+                try {
+                  delete jn.__akiniLastRenderKey;
+                } catch (e) {}
+              }
+              h && X(h, t);
+              try {
+                window.__akiniMedia && window.__akiniMedia.resolve(jn);
+              } catch (e) {}
+              try {
+                window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
+              } catch (e) {}
+              if (hidden > 0) {
+                try {
+                  window.__akiniBottomHidden[t] = 0;
+                  jn.scrollTop = jn.scrollHeight;
+                } catch (e) {}
+              }
+            } catch (e) {}
+          });
+        } catch (e) {}
+      }
+      window.__akiniRefreshActiveChatOnVisible = __akiniRefreshActiveChatOnVisible;
+      try {
+        window.__akiniOnVisible && window.__akiniOnVisible(__akiniRefreshActiveChatOnVisible);
+      } catch (e) {}
 function te() {
         if (window.akiniContacts) {
           var t = window.akiniContacts.getChatTarget(window.akiniContacts.getActiveChatId());
