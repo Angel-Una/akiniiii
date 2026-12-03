@@ -721,6 +721,10 @@ window.__akiniDefer(function () {
       if (window._saveChat) window._saveChat();
       var modal = document.getElementById("surveyDetailModal");
       if (modal) modal.style.display = "none";
+      // 回答问卷后触发对方回复（和文字/拍一拍/商店卡片保持一致）
+      try {
+        if (window.akiniTriggerReply) window.akiniTriggerReply(activeId);
+      } catch (_sErr) {}
     }
 
     // ===== 点击问卷卡片打开详情/回答 =====
