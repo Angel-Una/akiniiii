@@ -744,6 +744,10 @@
             window.akiniContacts && window.akiniContacts.getActiveChatId
               ? window.akiniContacts.getActiveChatId()
               : null;
+          if (!id && window.__akiniDefaultContact) {
+            var target = window.__akiniDefaultContact();
+            id = target && target.id;
+          }
           if (id) hydrate(id, function () {});
         } catch (e) {}
       });

@@ -171,10 +171,11 @@ if (window.__navBack) {
 (function () {
   window.hideAll = function hideAll() {
     try {
-      if (window._akiniLastChatId) {
-        window.__akiniFlushChatSaves && window.__akiniFlushChatSaves();
-        window.akiniStore && window.akiniStore.flushIdb && window.akiniStore.flushIdb();
-      }
+      if (window._akiniLastChatId)
+        setTimeout(function () {
+          window.__akiniFlushChatSaves && window.__akiniFlushChatSaves();
+          window.akiniStore && window.akiniStore.flushIdb && window.akiniStore.flushIdb();
+        }, 0);
     } catch (e) {}
     _akiniCleanPopups();
     akiniHideLayers({});

@@ -543,71 +543,73 @@
         } catch (t) {}
         return null;
       },
-      resolve: function (t) {
-        if (t && t.querySelectorAll)
-          for (var e = this, n = t.querySelectorAll("img[data-mh]"), i = 0; i < n.length; i++)
-            (function (t) {
-              var n = t.getAttribute("data-mh");
-              if (!n || t.__mhDone || (t.classList && t.classList.contains("akini-media-missing"))) return;
-              if (_av[n]) {
-                __akiniGuardSrc(t, _av[n]);
-                t.__mhDone = !0;
-                return;
-              }
-              /* 不再维护独立的 resolveSrcCache：它会把最多 200 张图片的 data URL
-                 再各存一份（可达几十 MB，且与 __akiniMedia 自带的 8MB 缓存重复）。
-                 命中缓存由 __akiniMedia.get 内部的 8MB 缓存负责，未命中才读 IDB。 */
-              var i = [1e3, 4e3, 12e3],
-                a = function (o) {
-                  e.get(n, function (e) {
-                    if (e) {
-                      __akiniGuardSrc(t, e);
-                      t.__mhDone = !0;
-                      try {
-                        if (t.closest && t.closest(".msg-avatar")) _avPut(n, e);
-                      } catch (_avE) {}
-                      return;
-                    }
-                    if (o < i.length) {
-                      var f = function () {
-                        a(o + 1);
-                      };
-                      window.requestIdleCallback
-                        ? requestIdleCallback(f, {
-                            timeout: i[o],
-                          })
-                        : setTimeout(f, i[o]);
-                    } else {
-                      (t.classList.add("akini-media-missing"), (t.alt = "图片丢失"));
-                    }
-                  });
-                };
-              a(0);
-            })(n[i]);
+      resolve: function (root) {
+        if (!root || !root.querySelectorAll) return;
+        var self = this;
+        var imgs = root.querySelectorAll("img[data-mh]");
+        for (var i = 0; i < imgs.length; i++)
+          (function (img) {
+            var hash = img.getAttribute("data-mh");
+            if (!hash || img.__mhDone || img.__mhPending) return;
+            var apply = function (src) {
+              __akiniGuardSrc(img, src);
+              img.__mhDone = !0;
+              img.__mhPending = !1;
+              img.classList.remove("akini-media-missing");
+              if (img.alt === "图片丢失") img.alt = "";
+              try {
+                if (img.closest && img.closest(".msg-avatar")) _avPut(hash, src);
+              } catch (e) {}
+            };
+            var cached = self.getSync(hash);
+            if (cached) {
+              apply(cached);
+              return;
+            }
+            img.__mhPending = !0;
+            var delays = [1000, 4000, 12000];
+            var load = function (attempt) {
+              self.get(hash, function (src) {
+                if (src) {
+                  apply(src);
+                  return;
+                }
+                if (attempt < delays.length) {
+                  var next = function () {
+                    load(attempt + 1);
+                  };
+                  if (window.requestIdleCallback) requestIdleCallback(next, { timeout: delays[attempt] });
+                  else setTimeout(next, delays[attempt]);
+                } else {
+                  img.__mhPending = !1;
+                  img.classList.add("akini-media-missing");
+                  img.alt = "图片丢失";
+                }
+              });
+            };
+            load(0);
+          })(imgs[i]);
       },
     };
   })()));
 
 (function () {
-  /* 聊天/陪伴气泡里的图最大只显示 160px，但浏览器默认按原图像素解码：
-     一张 2000x1500 的照片解码后约 12MB，聊天里放十几张就是 200MB+。
-     给气泡图补上按显示上限缩放的 width/height 属性，浏览器就会按小尺寸解码
-     （Chrome 的行为），原图字节与画质完全不变，只是不再把整张原图解码进内存。 */
-  var DECODE_CAP = 480; /* 160 CSS px × 3 倍屏 */
-  var BUBBLE_IMG =
-    "#chatBody .bubble img, #companionMsgs .msg-row img, #watchChatBody .msg-row img";
+  /* 只限制气泡图的解码尺寸。图片是否加载由浏览器和原始 src 决定，
+     不在全站强制 lazy/async，避免页面切换时已显示图片重新出现空白。 */
+  var DECODE_CAP = 480;
+  var BUBBLE_IMG = "#chatBody .bubble img, #companionMsgs .msg-row img, #watchChatBody .msg-row img";
   function capDecode(img) {
     try {
       if (img.__akCap || !img.matches || !img.matches(BUBBLE_IMG)) return;
-      var nw = img.naturalWidth,
-        nh = img.naturalHeight;
+      var nw = img.naturalWidth;
+      var nh = img.naturalHeight;
       if (!nw || !nh) return;
       img.__akCap = 1;
-      var m = Math.max(nw, nh);
-      if (m <= DECODE_CAP) return;
-      var r = DECODE_CAP / m;
-      img.setAttribute("width", String(Math.round(nw * r)));
-      img.setAttribute("height", String(Math.round(nh * r)));
+      var max = Math.max(nw, nh);
+      if (max <= DECODE_CAP) return;
+      var ratio = DECODE_CAP / max;
+      img.setAttribute("width", String(Math.round(nw * ratio)));
+      img.setAttribute("height", String(Math.round(nh * ratio)));
     } catch (e) {}
   }
   function hook(img) {
@@ -616,50 +618,28 @@
     if (img.complete) capDecode(img);
     else img.addEventListener("load", function () { capDecode(img); }, { once: true });
   }
-  function mark(root) {
-    try {
-      var imgs = root && root.querySelectorAll ? root.querySelectorAll("img") : [];
-      for (var i = 0; i < imgs.length; i++) {
-        if (!imgs[i].getAttribute("loading")) {
-          imgs[i].loading = "lazy";
-          imgs[i].decoding = "async";
-        }
-        hook(imgs[i]);
-      }
-    } catch (e) {}
-  }
-  var pend = null;
-  function schedule() {
-    if (pend) return;
-    pend = setTimeout(function () {
-      pend = null;
-      mark(document);
-    }, 300);
+  function hookTree(root) {
+    if (!root || !root.querySelectorAll) return;
+    var imgs = root.querySelectorAll("img");
+    for (var i = 0; i < imgs.length; i++) hook(imgs[i]);
   }
   try {
     new MutationObserver(function (list) {
       for (var i = 0; i < list.length; i++) {
         var added = list[i].addedNodes;
         for (var j = 0; j < added.length; j++) {
-          var n = added[j];
-          if (!n || n.nodeType !== 1) continue;
-          if (n.tagName === "IMG") {
-            n.loading = "lazy";
-            n.decoding = "async";
-            hook(n);
-          } else if (n.querySelector && n.querySelector("img")) {
-            schedule();
-          }
+          var node = added[j];
+          if (!node || node.nodeType !== 1) continue;
+          if (node.tagName === "IMG") hook(node);
+          else hookTree(node);
         }
       }
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch (e) {}
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      mark(document);
-    });
+    document.addEventListener("DOMContentLoaded", function () { hookTree(document); });
   } else {
-    mark(document);
+    hookTree(document);
   }
 })();
 
@@ -701,9 +681,7 @@
       if (!v) return;
       var want = 'url("' + v + '")';
       [cb, document.getElementById("app-chat")].forEach(function (el) {
-        if (!el || !el.style) return;
-        el.style.removeProperty("background-image");
-        void el.offsetHeight; /* 强制 reflow，让重设生效 */
+        if (!el || !el.style || el.style.getPropertyValue("background-image") === want) return;
         el.style.setProperty("background-image", want, "important");
         el.style.setProperty("background-size", "cover", "important");
         el.style.setProperty("background-position", "center", "important");

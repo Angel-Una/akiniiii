@@ -7560,7 +7560,6 @@ button#plusMenuBtn {
   left: 14px !important;
   bottom: calc(100% + 8px) !important;
   z-index: 50 !important;
-  display: flex !important;
   align-items: center !important;
   background: 0 0 !important;
   box-shadow: none !important;
