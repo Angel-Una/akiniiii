@@ -1514,7 +1514,7 @@ function j(t, e, n, i) {
             var l = Math.max(0, s - c),
               d = c + Math.random() * l;
 
-            var m = 400,
+            var m = 1500 + 2500 * Math.random(),
               u = Math.max(500, Math.round(1e3 * d));
             "number" == typeof n && n > 0 && (u = n);
             var g = o.memberId || null,
@@ -9604,7 +9604,7 @@ window.__akiniCleanGhostBubbles = function (root) {
             if (t && e && window.I) {
               if (replyRoundBusy(t) || window.__akiniForceReplyInFlight) return;
               window.__akiniForceReplyInFlight = !0;
-              var n = 400,
+              var n = 1500 + 2500 * Math.random(),
                 i = parseFloat(localStorage.getItem("akini_num_replyDelayMin") || "3"),
                 a = parseFloat(localStorage.getItem("akini_num_replyDelayMax") || "7");
               (i > 0 || (i = 3), a >= i || (a = Math.max(i, 7)));
@@ -9660,7 +9660,7 @@ window.__akiniCleanGhostBubbles = function (root) {
               if (replyRoundBusy(t)) return;
               var n = P();
               if (n && "none" === n.type) {
-                var i = 400;
+                var i = 1500 + 2500 * Math.random();
                 setTimeout(function () {
                   try {
                     var t = document.getElementById("chatBody");
@@ -9687,7 +9687,7 @@ window.__akiniCleanGhostBubbles = function (root) {
                   return void R(t);
                 }
                 var a = t === window.akiniContacts.getActiveChatId(),
-                  o = 400,
+                  o = 1500 + 2500 * Math.random(),
                   r = parseFloat(localStorage.getItem("akini_num_replyDelayMin") || "3"),
                   c = parseFloat(localStorage.getItem("akini_num_replyDelayMax") || "7");
                 (r > 0 || (r = 3), c >= r || (c = Math.max(r, 7)));
@@ -20334,7 +20334,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
           "number" == typeof e && e > 0 && (c = Math.max(c, e));
           /* 时序：先过一会儿模拟「已读」，已读之后再出现「对方正在输入」，
              最后按回复延迟把消息投递过来。 */
-          var m = 400,
+          var m = 1500 + 2500 * Math.random(),
             _readAt = Math.max(350, Math.min(m, c * 0.6)),
             _deliverAt = Math.max(c, _readAt + 800);
           setTimeout(function () {
