@@ -1514,7 +1514,7 @@ function j(t, e, n, i) {
             var l = Math.max(0, s - c),
               d = c + Math.random() * l;
 
-            var m = 1500 + 2500 * Math.random(),
+            var m = 400,
               u = Math.max(500, Math.round(1e3 * d));
             "number" == typeof n && n > 0 && (u = n);
             var g = o.memberId || null,
@@ -4701,7 +4701,11 @@ function Zt(t, e) {
               }
             } catch (_e) {}
           })(),
-            En(),
+            /* 对齐 ZY：打开聊天不再跑 En() 全量头像同步。
+               En() 会遍历全部联系人、重 patch 聊天里所有消息头像、并触发 Xt() 重绘会话列表 +
+               朋友圈/iCity/联系人重渲染——这些在「仅打开一个聊天」时全是多余的，正是进对话框卡的主因。
+               当前聊天的头部头像/名字由下方 te() 负责，消息头像由 X() 的 __akiniPatchChatAvatars 负责；
+               全局头像在切 tab / 改头像 / 可见性恢复时仍会通过其它 En() 调用点刷新。 */
             window.__akiniChatLog &&
               window.__akiniChatLog.hydrate &&
               window.__akiniChatLog.hydrate(t, function () {
@@ -4840,8 +4844,18 @@ function te() {
         }
       }
 function ee(t, cb) {
+        /* 兼容无参调用（restore.js 对账完成 / 切到 music tab 会调 applyChatBackground()）：
+           没传会话 id 就取当前活动会话；仍为空则下面直接返回，绝不清空正在显示的背景。
+           之前 t=undefined 会去查 akini_chat_bg_undefined → 查不到 → 把当前打开会话的壁纸抹掉，
+           表现就是冷启动对账完成那一刻背景闪一下。 */
+        if (!t && window.akiniContacts && typeof window.akiniContacts.getActiveChatId === "function") {
+          try {
+            t = window.akiniContacts.getActiveChatId();
+          } catch (_eId) {}
+        }
         const e = document.getElementById("chatBody"),
           n = document.getElementById("app-chat");
+        var _chatId = t;
         var _done = false,
           _fin = function () {
             if (_done) return;
@@ -4857,23 +4871,23 @@ function ee(t, cb) {
           _fin();
           return;
         }
+        if (!t) {
+          /* 没有活动会话：不动 DOM，避免误清正在显示的背景。 */
+          _fin();
+          return;
+        }
+        /* 同步读（内存 → localStorage）。window.store 从未定义、store.get 是异步接口拿不到
+           返回值，那一段是死代码；getSync 才是真正的同步读取器。关键图启动恢复后已常驻内存，
+           这里命中即立刻上屏，不走异步 IDB → 不闪烁。 */
         var i = "";
         try {
-          /* 优先走 store.get（内部依次查内存缓存 → localStorage → IndexedDB） */
-          if (window.store && typeof store.get === "function") i = store.get("akini_chat_bg_" + t) || "";
-        } catch (t) {}
-        if (!i)
-          try {
-            if (window.akiniStore && window.akiniStore.memoryGet)
-              i = window.akiniStore.memoryGet("akini_chat_bg_" + t) || "";
-          } catch (t) {}
-        if (!i)
-          try {
-            i = localStorage.getItem("akini_chat_bg_" + t) || "";
-          } catch (t) {}
+          if (window.akiniStore && window.akiniStore.getSync)
+            i = window.akiniStore.getSync("akini_chat_bg_" + t) || "";
+        } catch (_eSync) {}
         if (i) {
           /* 已经在用的背景不重复设置 */
           if (e && e.getAttribute("data-current-bg") === i) {
+            e.setAttribute("data-current-bg-chat", _chatId);
             _fin();
             return;
           }
@@ -4903,10 +4917,15 @@ function ee(t, cb) {
               _fin();
             } else _fin();
           } else {
-            /* 异步也没查到：只有「当前根本没有背景」时才清空。
-               已有背景（data-current-bg 有值）就保留，不能因为一次异步读失败把壁纸弄没。 */
-            if (!e || !e.getAttribute("data-current-bg")) a("", !0);
-            _fin();
+            /* 异步也没查到：当前会话确实没背景。若此刻上屏的是「另一个会话」的背景，
+               必须清掉——否则切到 B 会话会一直显示 A 的壁纸。只有「当前就是本会话的背景」
+               时才保留，防止一次偶发读失败把壁纸抹掉。 */
+            if (!e) _fin();
+            else {
+              var _curChat = e.getAttribute("data-current-bg-chat") || "";
+              if ((_curChat && _curChat !== t) || !e.getAttribute("data-current-bg")) a("", !0);
+              _fin();
+            }
           }
         });
         function a(t, _inst) {
@@ -4944,7 +4963,8 @@ function ee(t, cb) {
           };
           _s(n);
           _s(e);
-          e && e.setAttribute("data-current-bg", t || "");
+          e &&
+            (e.setAttribute("data-current-bg", t || ""), e.setAttribute("data-current-bg-chat", _chatId || ""));
         }
       }
 function me(t) {
@@ -9584,7 +9604,7 @@ window.__akiniCleanGhostBubbles = function (root) {
             if (t && e && window.I) {
               if (replyRoundBusy(t) || window.__akiniForceReplyInFlight) return;
               window.__akiniForceReplyInFlight = !0;
-              var n = 1500 + 2500 * Math.random(),
+              var n = 400,
                 i = parseFloat(localStorage.getItem("akini_num_replyDelayMin") || "3"),
                 a = parseFloat(localStorage.getItem("akini_num_replyDelayMax") || "7");
               (i > 0 || (i = 3), a >= i || (a = Math.max(i, 7)));
@@ -9640,7 +9660,7 @@ window.__akiniCleanGhostBubbles = function (root) {
               if (replyRoundBusy(t)) return;
               var n = P();
               if (n && "none" === n.type) {
-                var i = 1500 + 2500 * Math.random();
+                var i = 400;
                 setTimeout(function () {
                   try {
                     var t = document.getElementById("chatBody");
@@ -9667,30 +9687,30 @@ window.__akiniCleanGhostBubbles = function (root) {
                   return void R(t);
                 }
                 var a = t === window.akiniContacts.getActiveChatId(),
-                  o = 1500 + 2500 * Math.random(),
+                  o = 400,
                   r = parseFloat(localStorage.getItem("akini_num_replyDelayMin") || "3"),
                   c = parseFloat(localStorage.getItem("akini_num_replyDelayMax") || "7");
                 (r > 0 || (r = 3), c >= r || (c = Math.max(r, 7)));
                 var d = 1e3 * (r + Math.random() * (c - r));
                 (setTimeout(function () {
-                  var t = document.getElementById("chatBody");
-                  t &&
-                    t.querySelectorAll(".msg-row.me").forEach(function (t) {
-                      if ("1" !== t.getAttribute("data-had-read-receipt"))
+                  var _cb = document.getElementById("chatBody");
+                  _cb &&
+                    _cb.querySelectorAll(".msg-row.me").forEach(function (row) {
+                      if ("1" !== row.getAttribute("data-had-read-receipt"))
                         try {
-                          (t.setAttribute("data-read-pending", "1"), f(t));
-                        } catch (t) {}
+                          (row.setAttribute("data-read-pending", "1"), f(row));
+                        } catch (_e) {}
                     });
+                  /* 对齐 j() 主路径：已读之后立即出现「对方正在输入」。
+                     原实现 typing 在 IIFE 里同步先出、已读却要等 o → 顺序错乱、观感割裂。 */
+                  if (a && (!window.__akiniTypingMap || !window.__akiniTypingMap[t])) {
+                    var _ti = document.getElementById("typingIndicator");
+                    _ti && (_ti.style.display = "block");
+                    try {
+                      O(t, null);
+                    } catch (_eO) {}
+                  }
                 }, o),
-                  (function () {
-                    if (a && (!window.__akiniTypingMap || !window.__akiniTypingMap[t])) {
-                      var n = document.getElementById("typingIndicator");
-                      n && (n.style.display = "block");
-                      try {
-                        O(t, null);
-                      } catch (t) {}
-                    }
-                  })(),
                   setTimeout(function () {
                     if (replyRoundBusy(t)) return;
                     window.I(t, e, n, !0);
@@ -20314,8 +20334,8 @@ window.__akiniPatchAvatarCell = function (t, e) {
           "number" == typeof e && e > 0 && (c = Math.max(c, e));
           /* 时序：先过一会儿模拟「已读」，已读之后再出现「对方正在输入」，
              最后按回复延迟把消息投递过来。 */
-          var m = 1500 + 2500 * Math.random(),
-            _readAt = Math.max(600, Math.min(m, c * 0.6)),
+          var m = 400,
+            _readAt = Math.max(350, Math.min(m, c * 0.6)),
             _deliverAt = Math.max(c, _readAt + 800);
           setTimeout(function () {
             try {

@@ -1736,7 +1736,24 @@ window.__akiniRestoreSettled = true;
                   _ks2.indexOf("akini_s1_photo") === 0 ||
                   _ks2.indexOf("akini_s1_cover") === 0 ||
                   _ks2.indexOf("akini_music_bg") === 0 ||
-                  _ks2.indexOf("akini_friends_bg") === 0;
+                  _ks2.indexOf("akini_friends_bg") === 0 ||
+                  /* 首屏/首交互就要立刻看到的背景与头像：不能因为「超过 4MB 或预算已满」
+                     就被标记为 deferred 跳过驻留。否则冷启动后点进聊天/通话，ee/ct 同步读
+                     拿不到值 → 走异步 IDB → 背景晚几十~几百 ms 才上屏，就是用户看到的
+                     “每次重进网站点开对话框背景都要闪一下”。聊天/通话/城市/iCity 每会话
+                     独立背景、联系人头像都在此列；表情包/媒体/收藏仍走预算与按需水合。 */
+                  _ks2.indexOf("akini_chat_bg_") === 0 ||
+                  _ks2.indexOf("akini_call_bg") === 0 ||
+                  _ks2.indexOf("akini_callmini_bg") === 0 ||
+                  _ks2.indexOf("akini_icity_ta_bg_") === 0 ||
+                  _ks2.indexOf("akini_icity_my_bg_") === 0 ||
+                  _ks2.indexOf("akini_contact_avatar_") === 0 ||
+                  _ks2.indexOf("akini_day_bg") === 0 ||
+                  _ks2.indexOf("akini_anniv_bg") === 0 ||
+                  _ks2.indexOf("akini_music_player_bg") === 0 ||
+                  _ks2.indexOf("akini_s2_cover") === 0 ||
+                  _ks2.indexOf("akini_s2_day_bg") === 0 ||
+                  _ks2.indexOf("akini_polaroid_photo") === 0;
                 var _isChatKey = _ks2.indexOf("akini_chat_history_") === 0;
                 var _ref = _lsReal ? ls : v;
                 if (_isChatKey && typeof v === "string" && (!_lsReal || _chatRowsCount(v) > _chatRowsCount(ls))) _ref = v;

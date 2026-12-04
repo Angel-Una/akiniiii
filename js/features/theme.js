@@ -389,15 +389,12 @@
   /* 唯一读取入口：存储层内存（含 IndexedDB 对账结果）优先，其次 store 预热层，最后 LS。
      配额写满时 LS 可能只剩空值或旧副本，不能作为权威来源。 */
   function readCss() {
+    /* 同步读：内存 → localStorage。window.store 从未定义、store.get 是异步接口拿不到返回值，
+       那一段是死代码；getSync 才是真正的同步读取器（内部 memoryGet → localStorage）。 */
     var v = "";
     try {
-      if (window.akiniStore && window.akiniStore.memoryGet) v = window.akiniStore.memoryGet(KEY) || "";
+      if (window.akiniStore && window.akiniStore.getSync) v = window.akiniStore.getSync(KEY) || "";
     } catch (_e) {}
-    if (!v) {
-      try {
-        if (window.store && typeof store.get === "function") v = store.get(KEY) || "";
-      } catch (_e2) {}
-    }
     if (!v) {
       try {
         v = localStorage.getItem(KEY) || "";
