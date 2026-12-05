@@ -365,6 +365,76 @@
     }
   }
 
+  /* 一起听时长是累计值，旧快照只能补充历史，不能把新值覆盖小。 */
+  function _mergeMonotonicMusic(k, oldV, newV) {
+    if (k === "akini_music_listen_seconds") {
+      var oldSec = parseInt(oldV, 10) || 0,
+        newSec = parseInt(newV, 10) || 0;
+      return String(Math.max(oldSec, newSec));
+    }
+    if (k === "akini_music_listen_together") {
+      var oldMap = safeParse(oldV, {}),
+        newMap = safeParse(newV, {});
+      if (!oldMap || typeof oldMap !== "object" || Array.isArray(oldMap)) oldMap = {};
+      if (!newMap || typeof newMap !== "object" || Array.isArray(newMap)) newMap = {};
+      var seconds = {};
+      [oldMap, newMap].forEach(function (map) {
+        Object.keys(map).forEach(function (id) {
+          var sec = parseInt(map[id], 10) || 0;
+          seconds[id] = Math.max(seconds[id] || 0, sec);
+        });
+      });
+      return JSON.stringify(seconds);
+    }
+    if (k === "akini_music_history") {
+      var oldArr = safeParse(oldV, []),
+        newArr = safeParse(newV, []);
+      if (!Array.isArray(oldArr)) oldArr = [];
+      if (!Array.isArray(newArr)) newArr = [];
+      var byStart = Object.create(null),
+        noStart = [],
+        noStartSeen = Object.create(null);
+      oldArr.concat(newArr).forEach(function (it) {
+        if (!it || typeof it !== "object") return;
+        var start = parseInt(it.startTs, 10) || 0;
+        if (!start) {
+          var signature = safeStringify(it);
+          if (signature && noStartSeen[signature]) return;
+          if (signature) noStartSeen[signature] = 1;
+          noStart.push(it);
+          return;
+        }
+        var key = String(start),
+          prev = byStart[key];
+        if (!prev) {
+          byStart[key] = {
+            startTs: start,
+            duration: parseInt(it.duration, 10) || 0,
+            songCount: parseInt(it.songCount, 10) || 0,
+            myMsgs: parseInt(it.myMsgs, 10) || 0,
+            taMsgs: parseInt(it.taMsgs, 10) || 0,
+            taName: it.taName || "TA",
+          };
+          return;
+        }
+        ["duration", "songCount", "myMsgs", "taMsgs"].forEach(function (field) {
+          prev[field] = Math.max(prev[field] || 0, parseInt(it[field], 10) || 0);
+        });
+        if (it.taName) prev.taName = it.taName;
+      });
+      var merged = noStart.concat(
+        Object.keys(byStart).map(function (key) {
+          return byStart[key];
+        }),
+      );
+      merged.sort(function (a, b) {
+        return (parseInt(b.startTs, 10) || 0) - (parseInt(a.startTs, 10) || 0);
+      });
+      return JSON.stringify(merged);
+    }
+    return newV;
+  }
+
   // ---- localStorage 原始引用（在拦截前取到，供内部直读直写）----
   var rawLS = null;
   try {
@@ -1662,39 +1732,17 @@ window.__akiniRestoreSettled = true;
                 _reconciledKeys[k] = 1;
                 var _idbEmpty = v === "[]" || v === "{}" || v === "null";
                 var ls = lsGet(k);
-                /* 一起听历史：LS 可能因配额写失败而停留在旧的前几条，
-                   IDB 里才是完整记录。这里按 startTs 合并两边，避免
-                   启动对账把 IDB 的新记录覆盖回 LS 的旧值。 */
-                if (k === "akini_music_history") {
-                  try {
-                    var _mhLs = safeParse(ls, []),
-                      _mhIdb = safeParse(v, []);
-                    if (Array.isArray(_mhLs) && Array.isArray(_mhIdb)) {
-                      var _mhSeen = {},
-                        _mhMerged = [];
-                      _mhLs.concat(_mhIdb).forEach(function (_it) {
-                        if (!_it || !_it.startTs || _mhSeen[_it.startTs]) return;
-                        _mhSeen[_it.startTs] = 1;
-                        _mhMerged.push({
-                          startTs: _it.startTs,
-                          duration: _it.duration || 0,
-                          songCount: _it.songCount || 0,
-                          myMsgs: _it.myMsgs || 0,
-                          taMsgs: _it.taMsgs || 0,
-                          taName: _it.taName || "TA",
-                        });
-                      });
-                      _mhMerged.sort(function (a, b) {
-                        return (b.startTs || 0) - (a.startTs || 0);
-                      });
-                      if (_mhMerged.length > 100) _mhMerged = _mhMerged.slice(0, 100);
-                      v = JSON.stringify(_mhMerged);
-                      ls = v;
-                      _lsDirty[k] = 1;
-                      lsDirtySave();
-                      queueIdbWrite(k, v); // 同步精简后的结果，顺带清掉 IDB 里的旧头像副本
-                    }
-                  } catch (eMH) {}
+                /* 一起听的累计时长和历史只合并增大，任何旧镜像都不能让总数回退。 */
+                if (
+                  k === "akini_music_history" ||
+                  k === "akini_music_listen_seconds" ||
+                  k === "akini_music_listen_together"
+                ) {
+                  v = _mergeMonotonicMusic(k, v, ls);
+                  ls = v;
+                  _lsDirty[k] = 1;
+                  lsDirtySave();
+                  queueIdbWrite(k, v);
                 }
                 /* LS 写入失败过的键（配额满等）以 IDB 为准：LS 里可能只是残留旧值，
                    否则会用旧值覆盖 IDB 里更新的真实数据。
@@ -1880,6 +1928,9 @@ window.__akiniRestoreSettled = true;
       };
     },
     /* 外置媒体按需读取：朋友圈等页面渲染到哪张图才取哪张，避免启动时全量展开 */
+    mediaGetSync: function (id) {
+      return (id && _mediaMem[id]) || "";
+    },
     mediaGet: function (id, cb) {
       if (!id || typeof cb !== "function") return;
       var mem = _mediaMem[id];
@@ -2025,6 +2076,20 @@ _reconciledKeys = {};
         // 清除数据期间：akini_ 键一律拒写（含原始 LS 层），杜绝清完复活
         if (window.__akiniWiping && k && String(k).indexOf("akini_") === 0) return;
         var sv = String(v);
+        if (
+          k === "akini_music_listen_seconds" ||
+          k === "akini_music_listen_together" ||
+          k === "akini_music_history"
+        ) {
+          var oldMusic = memGet(k);
+          if (oldMusic == null) {
+            try {
+              oldMusic = origGet ? origGet.call(rawLS, k) : rawLS.getItem(k);
+            } catch (eM) {}
+          }
+          sv = _mergeMonotonicMusic(k, oldMusic, sv);
+          v = sv;
+        }
         /* null/undefined 与字面 "null"/"undefined" 一律拒写（空串合法） */
         if (
           k &&

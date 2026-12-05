@@ -1309,12 +1309,7 @@ function syncDualScreensData() {
       setTimeout(e, 1e4),
       window.addEventListener("pageshow", function () {
         (setTimeout(e, 300), setTimeout(e, 1500));
-      }),
-      window.__akiniOnHidden(function () { setTimeout(function () {
-              try {
-                document.hidden && window.__akiniMedia && window.__akiniMedia.flushHalf();
-              } catch (e) {}
-            }, 6e4) }));
+      }));
     try {
       ["musicMenuOverlay", "musicPlaylistOverlay"].forEach(function (t) {
         var i = document.getElementById(t);

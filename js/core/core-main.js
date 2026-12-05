@@ -9,17 +9,30 @@
       if (src.indexOf("akini-ref:") !== 0) return;
       id = src.slice(10);
     }
-    if (!id || img.getAttribute("data-mref-loaded") === id) return;
-    img.setAttribute("data-mref-loaded", id);
+    if (!id || img.getAttribute("data-mref-loaded") === id || img.__mrefPending === id) return;
     var set = function (v) {
-      if (v && typeof v === "string" && v.length > 10) img.src = v;
+      var current = img.getAttribute("data-mref") || (img.getAttribute("src") || "").replace(/^akini-ref:/, "");
+      if (current !== id) return;
+      img.__mrefPending = "";
+      if (v && typeof v === "string" && v.length > 10) {
+        __akiniGuardSrc(img, v);
+        img.setAttribute("data-mref-loaded", id);
+      }
     };
+    try {
+      if (window.akiniStore && window.akiniStore.mediaGetSync) {
+        var cached = window.akiniStore.mediaGetSync(id);
+        if (cached) return void set(cached);
+      }
+    } catch (e) {}
+    img.__mrefPending = id;
     try {
       if (window.akiniStore && window.akiniStore.mediaGet) return void window.akiniStore.mediaGet(id, set);
     } catch (e) {}
     try {
       if (window._idbStore && window._idbStore.get) return void window._idbStore.get("akini_mref_" + id, set);
     } catch (e) {}
+    img.__mrefPending = "";
   }
   window.__akiniResolvePostImgs = function (root) {
     try {
@@ -555,7 +568,7 @@ function s(t) {
           (i &&
             i.classList.contains("call-mini-shrunk") &&
             "none" !== i.style.display &&
-            ((i.style.zIndex = "9500"), document.body.appendChild(i)),
+            ((i.style.zIndex = "9500"), i.parentNode !== document.body && document.body.appendChild(i)),
           "friends" === t && ("function" == typeof window._renderPosts && window._renderPosts(), En()),
           "icity" === t && ("function" == typeof window._renderIcity && window._renderIcity(), En()),
           "music" === t &&
@@ -608,7 +621,7 @@ function l(t) {
         n &&
           n.classList.contains("call-mini-shrunk") &&
           "none" !== n.style.display &&
-          ((n.style.zIndex = "9900"), document.body.appendChild(n));
+          ((n.style.zIndex = "9900"), n.parentNode !== document.body && document.body.appendChild(n));
       }
 function u(t) {
         const e = new Date(t || Date.now());
@@ -2688,6 +2701,7 @@ function tt(t, e, n) {
                   window.__akiniTaPhoneCollectRows && window.__akiniTaPhoneCollectRows(t, y);
                 } catch (e) {}
                 try {
+                  __akiniPatchChatAvatars(y, t);
                   window.__akiniMedia && window.__akiniMedia.resolve(y);
                 } catch (t) {}
                 for (; y.firstChild;) jn.appendChild(y.firstChild);
@@ -5162,36 +5176,41 @@ function je(t, e) {
 function __akiniClampMini(t) {
         try {
           if (!Si) return null;
-          var W = window.innerWidth || document.documentElement.clientWidth || 360;
-          var H = window.innerHeight || document.documentElement.clientHeight || 640;
+          Si.classList.add("call-mini-shrunk");
+          if (Si.parentNode !== document.body) document.body.appendChild(Si);
+          var needsDefault = !Si.style.display || "none" === Si.style.display;
+          if (needsDefault)
+            Si.style.cssText =
+              "display:flex;position:fixed;top:60px;left:0;right:auto;transform:none;z-index:9900;margin:0;";
+          var W = document.documentElement.clientWidth || window.innerWidth || 360;
+          var H = document.documentElement.clientHeight || window.innerHeight || 640;
           var r = Si.getBoundingClientRect();
-          var w = (r && r.width) || Si.offsetWidth || 150,
-            h = (r && r.height) || Si.offsetHeight || 56;
-          var top = t && "number" == typeof t.top ? t.top : "number" == typeof r.top ? r.top : 60;
+          var w = Math.min((r && r.width) || Si.offsetWidth || 150, Math.max(0, W - 16)),
+            h = (r && r.height) || Si.offsetHeight || 48;
+          var top = t && "number" == typeof t.top ? t.top : !needsDefault && r ? r.top : 60;
           var left =
-            t && "number" == typeof t.left ? t.left : "number" == typeof r.left ? r.left : Math.round((W - w) / 2);
-          var maxT = Math.max(4, H - h - 4),
-            maxL = Math.max(4, W - w - 4);
-          top = Math.min(maxT, Math.max(4, Math.round(top)));
-          left = Math.min(maxL, Math.max(4, Math.round(left)));
+            t && "number" == typeof t.left
+              ? t.left
+              : !needsDefault && r
+                ? r.left
+                : Math.round((W - w) / 2);
+          var maxT = Math.max(8, H - h - 8),
+            maxL = Math.max(8, W - w - 8);
+          top = Math.min(maxT, Math.max(8, Math.round(top)));
+          left = Math.min(maxL, Math.max(8, Math.round(left)));
           Si.style.cssText =
-            "display:flex; position:fixed; top:" +
+            "display:flex;position:fixed;top:" +
             top +
-            "px; left:" +
+            "px;left:" +
             left +
-            "px; right:auto; transform:none; z-index:9900;";
-          try {
-            if (Si.parentNode !== document.body) document.body.appendChild(Si);
-          } catch (e1) {}
+            "px;right:auto;transform:none;z-index:9900;margin:0;box-sizing:border-box;max-width:calc(100vw - 16px);";
           try {
             var _prev = localStorage.getItem(Oi),
               _nv = JSON.stringify({
                 top: top,
                 left: left,
               });
-            if (_prev !== _nv) {
-              localStorage.setItem(Oi, _nv);
-            }
+            if (_prev !== _nv) localStorage.setItem(Oi, _nv);
           } catch (e2) {}
           return {
             top: top,
@@ -5851,19 +5870,9 @@ function tn() {
         if (!Ai.active) return;
         ((Ai.isMinimized = !0), qe(), (Ai._minimizedAt = Date.now()));
         const t = document.getElementById("app-call");
-        (t && (t.style.display = "none"), Si.classList.add("call-mini-shrunk"));
+        t && (t.style.display = "none");
         try {
-          document.body.appendChild(Si);
-        } catch (e) {}
-        ((Si.style.cssText =
-          "display:flex; position:fixed; top:60px; left:50%; right:auto; transform:translateX(-50%); z-index:9900;"),
-          t && (t.style.display = "none"));
-        try {
-          Ze(function (t) {
-            try {
-              __akiniClampMini(t);
-            } catch (t) {}
-          });
+          Ze(__akiniClampMini);
         } catch (e) {}
         var e = document.getElementById("callAvatar"),
           n = document.getElementById("callName");
@@ -10227,7 +10236,7 @@ window.__akiniBindSettingsControls = function () {
                 t[e] && window.__akiniMedia && window.__akiniMedia.resolve && window.__akiniMedia.resolve(t[e]);
             } catch (t) {}
           };
-          (setTimeout(t, 600), setTimeout(t, 3500));
+          t();
         } catch (t) {}
         try {
           window.__akiniVaultRecover && window.__akiniVaultRecover(function () {});
@@ -14552,7 +14561,6 @@ setInterval(function () {
             r.right > window.innerWidth + 2 ||
             Si.parentNode !== document.body;
           if (!bad) return;
-          Si.classList.add("call-mini-shrunk");
           __akiniClampMini(null);
         } catch (e5) {}
       }, 2000);
@@ -14741,7 +14749,7 @@ if (
         Si.addEventListener("click", en);
       }
 Oi = "akini_call_mini_pos";
-(!(function (t, e) {
+(!(function (t) {
         if (!t) return;
         let n = 0,
           i = 0,
@@ -14775,27 +14783,23 @@ Oi = "akini_call_mini_pos";
               e.cancelable && e.preventDefault();
             } catch (t) {}
             ((t.style.transform = "none"), (t.style.right = "auto"));
-            const n = window.innerWidth,
-              i = window.innerHeight,
+            const n = document.documentElement.clientWidth || window.innerWidth,
+              i = document.documentElement.clientHeight || window.innerHeight,
               r = t.getBoundingClientRect(),
               c = r.width,
               s = r.height,
-              u = Math.min(Math.max(a + l, 0), n - c),
-              m = Math.min(Math.max(o + d, 0), i - s);
+              u = Math.min(Math.max(a + l, 8), Math.max(8, n - c - 8)),
+              m = Math.min(Math.max(o + d, 8), Math.max(8, i - s - 8));
             ((t.style.left = u + "px"), (t.style.top = m + "px"));
           }
         }
-        function u(n) {
-          if (c && ((c = !1), t._didDrag && e))
-            try {
-              var i = t.getBoundingClientRect(),
-                a = JSON.stringify({
-                  top: i.top,
-                  left: i.left,
-                  savedAt: Date.now(),
-                });
-              localStorage.setItem(e, a);
-            } catch (t) {}
+        function u() {
+          if (!c) return;
+          c = !1;
+          if (t._didDrag) {
+            var i = t.getBoundingClientRect();
+            __akiniClampMini({ top: i.top, left: i.left });
+          }
         }
         window.PointerEvent
           ? (t.addEventListener("pointerdown", l),
@@ -14815,7 +14819,7 @@ Oi = "akini_call_mini_pos";
             t.addEventListener("mousemove", d),
             t.addEventListener("mouseup", u),
             t.addEventListener("mouseleave", u));
-      })(Si, Oi),
+      })(Si),
         c(document.getElementById("callBtn"), function () {
           if (Ai && Ai.active)
             return void (window.__akiniToast && window.__akiniToast("正在通话中，请先挂断当前通话再拨打", 2600));
@@ -14859,15 +14863,8 @@ $i = document.getElementById("chatTaAvatar"),
         (function () {
           if (__akiniRestoreCallState())
             if (Ai.isMinimized) {
-              (Si.classList.add("call-mini-shrunk"),
-                (Si.style.cssText =
-                  "display:flex; position:fixed; top:60px; left:50%; right:auto; transform:translateX(-50%); z-index:9900;"));
               try {
-                Ze(function (t) {
-                  try {
-                    __akiniClampMini(t);
-                  } catch (t) {}
-                });
+                Ze(__akiniClampMini);
               } catch (t) {}
               const t = document.getElementById("callName"),
                 e = document.getElementById("callAvatar");
@@ -14951,18 +14948,7 @@ $i = document.getElementById("chatTaAvatar"),
         })(),
         window.__akiniOnHidden(function () { qe() }),
         window.__akiniOnVisible(function () { if (Ai.active) if ((qe(), Ai.isMinimized))
-              (Si.classList.add("call-mini-shrunk"),
-                (Si.style.cssText =
-                  "display:flex; position:fixed; top:60px; left:50%; right:auto; transform:translateX(-50%); z-index:9900;"),
-                (function () {
-                  try {
-                    Ze(function (t) {
-                      try {
-                        __akiniClampMini(t);
-                      } catch (t) {}
-                    });
-                  } catch (t) {}
-                })());
+              Ze(__akiniClampMini);
             else
               try {
                 We();
@@ -22097,11 +22083,15 @@ window.__akiniPatchAvatarCell = function (t, e) {
           function Dt() {
             try {
               var t = parseInt(localStorage.getItem("akini_music_listen_seconds") || "0", 10) || 0;
-              t !== $ && ($ = t);
+              if (t > $) $ = t;
             } catch (t) {}
             try {
               var e = JSON.parse(localStorage.getItem("akini_music_listen_together") || "{}");
-              if (e && "object" == typeof e) for (var n in e) e[n] !== et[n] && (et[n] = e[n]);
+              if (e && "object" == typeof e)
+                for (var n in e) {
+                  var v = parseInt(e[n], 10) || 0;
+                  if (v > (et[n] || 0)) et[n] = v;
+                }
             } catch (t) {}
           }
           function Pt() {
@@ -22344,7 +22334,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 rt.forEach(function (n) {
                   n && n.id && (t += (et[n.id] || 0) + e);
                 });
-            var i = t > 0 ? t : $ + e,
+            var i = Math.max(t, $ + e),
               a = Math.floor(i / 60),
               o = Math.floor(a / 60),
               r = "";
@@ -23563,11 +23553,10 @@ window.__akiniPatchAvatarCell = function (t, e) {
       var box = document.createElement("div");
       box.innerHTML = slice;
       try {
+        __akiniPatchChatAvatars(box, id);
         window.__akiniMedia && window.__akiniMedia.resolve(box);
-      } catch (e1) {}
-      try {
         window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(box);
-      } catch (e2) {}
+      } catch (e1) {}
       while (box.firstChild) body.appendChild(box.firstChild);
       var rows = body.querySelectorAll(".msg-row");
       if (rows.length > MAX_ROWS) {

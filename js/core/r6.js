@@ -273,8 +273,28 @@
   function addMusicHistory(entry) {
     var arr = getMusicHistory();
     arr.unshift(entry);
-    if (arr.length > 100) arr = arr.slice(0, 100);
     saveMusicHistory(arr);
+    try {
+      localStorage.setItem("akini_music_listen_seconds", String(getMusicTotalSeconds(arr)));
+    } catch (e) {}
+  }
+  function getMusicTotalSeconds(arr) {
+    var total = 0,
+      stored = 0;
+    (arr || []).forEach(function (it) {
+      total += parseInt(it && it.duration, 10) || 0;
+    });
+    try {
+      stored = parseInt(localStorage.getItem("akini_music_listen_seconds") || "0", 10) || 0;
+      total = Math.max(total, stored);
+      var byContact = JSON.parse(localStorage.getItem("akini_music_listen_together") || "{}");
+      if (byContact && typeof byContact === "object")
+        Object.keys(byContact).forEach(function (id) {
+          total = Math.max(total, parseInt(byContact[id], 10) || 0);
+        });
+      if (total > stored) localStorage.setItem("akini_music_listen_seconds", String(total));
+    } catch (e) {}
+    return total;
   }
   function fmtDate(ts) {
     try {
@@ -323,9 +343,9 @@
     var totalSec = 0,
       totalSongs = 0;
     arr.forEach(function (it) {
-      totalSec += it.duration || 0;
       totalSongs += it.songCount || 0;
     });
+    totalSec = getMusicTotalSeconds(arr);
     var ta = getDefaultContact();
     var taAv = ta ? ta.avatar || "" : "";
     var myAv = getMyAvatar();
@@ -949,9 +969,9 @@
     var cumSec = 0,
       cumSongs = 0;
     hist.forEach(function (it) {
-      cumSec += it.duration || 0;
       cumSongs += it.songCount || 0;
     });
+    cumSec = getMusicTotalSeconds(hist);
 
     // 日期
     var now = new Date();

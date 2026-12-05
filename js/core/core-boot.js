@@ -396,9 +396,9 @@
     var t = {},
       e = [],
       n = 0;
-    /* 头像专用的同步缓存：头像 base64 会被外置成 data-mh 占位，
-       而通用 8MB 媒体缓存会在切后台时被裁剪。头像只有一两个 hash、体积很小，
-       单独常驻一份就能在回前台/重渲染时同步上屏，避免「头像先空白、一两秒后才出现」。 */
+    /* 头像专用的同步缓存：头像 base64 会被外置成 data-mh 占位。
+       头像只有一两个 hash、体积很小，单独常驻一份就能在回前台/重渲染时同步上屏，
+       避免「头像先空白、一两秒后才出现」。 */
     var _av = {},
       _avQ = [];
     function _avPut(k, v) {
@@ -414,17 +414,6 @@
     }
     return {
       PLACEHOLDER: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
-      flushHalf: function () {
-        try {
-          for (var i = Math.floor(e.length / 2), a = 0; a < i; a++) {
-            var o = e.shift();
-            o && t[o] && ((n -= t[o].length), delete t[o]);
-          }
-          return i;
-        } catch (t) {
-          return 0;
-        }
-      },
       put: function (i) {
         if (!i || 0 !== i.indexOf("data:")) return null;
         var a = (function (t) {
@@ -550,11 +539,12 @@
         for (var i = 0; i < imgs.length; i++)
           (function (img) {
             var hash = img.getAttribute("data-mh");
-            if (!hash || img.__mhDone || img.__mhPending) return;
+            if (!hash || img.__mhDone === hash || img.__mhPending === hash) return;
             var apply = function (src) {
+              if (!src || img.getAttribute("data-mh") !== hash) return;
               __akiniGuardSrc(img, src);
-              img.__mhDone = !0;
-              img.__mhPending = !1;
+              img.__mhDone = hash;
+              img.__mhPending = "";
               img.classList.remove("akini-media-missing");
               if (img.alt === "图片丢失") img.alt = "";
               try {
@@ -566,7 +556,7 @@
               apply(cached);
               return;
             }
-            img.__mhPending = !0;
+            img.__mhPending = hash;
             var delays = [1000, 4000, 12000];
             var load = function (attempt) {
               self.get(hash, function (src) {
@@ -580,8 +570,8 @@
                   };
                   if (window.requestIdleCallback) requestIdleCallback(next, { timeout: delays[attempt] });
                   else setTimeout(next, delays[attempt]);
-                } else {
-                  img.__mhPending = !1;
+                } else if (img.getAttribute("data-mh") === hash) {
+                  img.__mhPending = "";
                   img.classList.add("akini-media-missing");
                   img.alt = "图片丢失";
                 }
