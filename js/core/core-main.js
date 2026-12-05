@@ -672,9 +672,8 @@ function g(t) {
         ) {
           var e = t.classList.contains("me"),
             n = t.classList.contains("other");
-          if (!t.classList.contains("system") && (e || n))
-            if ((w(t), t.querySelector(".survey-bubble"))) t.setAttribute("data-meta-v", "10");
-            else {
+          if (!t.classList.contains("system") && (e || n)) {
+            w(t);
               if ("10" === t.getAttribute("data-meta-v")) {
                 var i = m("timestampToggle") && !t.querySelector(":scope .msg-ts"),
                   a =
@@ -9204,6 +9203,7 @@ try {
         window.__akiniFmtTs = u;
       } catch (_eft) {}
 window.__akiniProcessMsgMeta = g;
+window.__akiniMarkChatRead = markChatRead;
 k = null;
 window.__akiniCleanGhostBubbles = function (root) {
         try {

@@ -291,6 +291,26 @@
     });
   };
 
+  /* 商店卡片统一从会话容器打开详情；旧卡片没有 onclick 时也能用，
+     捕获阶段处理可避免旧内联处理器和全局消息菜单重复响应。 */
+  var shopChatBody = document.getElementById("chatBody");
+  if (shopChatBody && !shopChatBody.__shopCardClickBound) {
+    shopChatBody.__shopCardClickBound = true;
+    shopChatBody.addEventListener(
+      "click",
+      function (e) {
+        var card = e.target.closest ? e.target.closest(".shop-card-bubble") : null;
+        if (!card) return;
+        var orderId = card.getAttribute("data-order-id") || (card.id || "").replace(/^shop-(?:recv-)?card-/, "");
+        if (!orderId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.__shopOpenReceiveDetail(orderId);
+      },
+      true,
+    );
+  }
+
   function _renderShopDetailContent(p) {
     var di = document.getElementById("shopDetailIcon"),
       dn = document.getElementById("shopDetailName"),
@@ -473,8 +493,10 @@
         ts: Date.now(),
       });
       _shopLsSet(OK, O);
+      deliverCard();
     });
-    // 跳转聊天并发送卡片
+    // 订单保存完成后再跳转聊天并发送卡片，避免卡片已可点击但详情尚未落盘
+    function deliverCard() {
     try {
       if (window.akiniContacts && window.akiniContacts.setActiveChatId) window.akiniContacts.setActiveChatId(ct.id);
     } catch (e) {}
@@ -503,9 +525,9 @@
           row.innerHTML =
             '<div class="msg-content-line"><div class="bubble shop-card-bubble" id="' +
             cardId +
-            '" onclick="window.__shopOpenReceiveDetail(\'' +
-            orderId +
-            "')\">" +
+            '" data-order-id="' +
+            rt(orderId) +
+            '">' +
             '<div class="shop-card-bubble-inner">' +
             iconHtml +
             '<div class="shop-card-bubble-text">' +
@@ -558,6 +580,7 @@
         }
       }, 400);
     }, 200);
+    }
   };
 
   window.__shopUpdateCardStatus = function (cardId) {
@@ -655,7 +678,6 @@
       _shopLsAsync(OK, function (O) {
         O.push(order);
         _shopLsSet(OK, O);
-      });
       var icon = p.emoji || "🛒";
       var isImgIcon = /^https?:\/\//.test(icon) || /^data:image\//.test(icon);
       var iconHtml = isImgIcon
@@ -674,9 +696,9 @@
         avatarHtml(ct.avatar, "") +
         '</div><div class="bubble shop-card-bubble" id="' +
         cardId +
-        '" onclick="window.__shopOpenReceiveDetail(\'' +
-        orderId +
-        "')\">" +
+        '" data-order-id="' +
+        rt(orderId) +
+        '">' +
         '<div class="shop-card-bubble-inner">' +
         iconHtml +
         '<div class="shop-card-bubble-text">' +
@@ -718,6 +740,7 @@
           },
         });
       }
+      });
     });
   };
 

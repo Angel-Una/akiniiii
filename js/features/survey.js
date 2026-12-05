@@ -1324,7 +1324,6 @@ window.__akiniDefer(function () {
 
         var row = document.createElement("div");
         row.className = "msg-row " + (isMe ? "me" : "other");
-        row.setAttribute("data-meta-v", "10");
         row.setAttribute("data-ts", String(window.__akiniNextTs ? window.__akiniNextTs() : Date.now()));
 
         var avatar = isMe
@@ -1803,6 +1802,10 @@ window.__akiniDefer(function () {
         try {
           if (window.hideTypingBubble) window.hideTypingBubble(targetId);
         } catch (eHTyp2) {}
+        /* 对方回答即代表已读原问卷，复用普通消息的已读与持久化逻辑。 */
+        try {
+          if (window.__akiniMarkChatRead) window.__akiniMarkChatRead(targetId);
+        } catch (eRead) {}
         insertSurveyBubble(survey, true, "已回答", targetId, memberId);
         /* TA 回答问卷的卡片到达时走通知（前台弹窗+后台系统推送），与聊天消息一致 */
         try {
