@@ -473,14 +473,13 @@
     try {
       _deferred = !!(window.__akiniDeferredKeys && window.__akiniDeferredKeys[key(id)]);
     } catch (eD) {}
+    /* count/tail 已经把这份主记录读成数组；原文未变就不再 parse、join 或逐条 DOM 去重。 */
+    if (_rows[id] && typeof v === "string" && v === readRaw(id)) {
+      if (authoritative && window.__akiniStorageRestored) delete _stale[id];
+      return;
+    }
     var a = normalize(v);
     var _mergedExtra = false;
-    /* 打开权威快照时顺便清掉旧版本已经写入的重复行；无时间戳的系统通知不去重。 */
-    if (authoritative && a.length) {
-      var _rawCount = a.length;
-      a = mergeRows(a, []);
-      if (a.length !== _rawCount) _mergedExtra = true;
-    }
     var old = full(id);
     /* 内容完全相同就不动，避免 restore/对账反复写库 */
     if (a.length && _rows[id] && a.length === _rows[id].length && a[_rows[id].length - 1].html === _rows[id][_rows[id].length - 1].html) {
@@ -546,14 +545,10 @@
       if (callback) callback(0);
       return;
     }
-    /* 本次会话已经对账过，且内存里的行数没有变少：直接复用，不再每次打开聊天都重读 IDB。
-       行数变少说明 LRU 把这份记录淘汰了，重新对账一次。 */
     if (_hydrated[id]) {
-      var _cachedTotal = count(id);
-      if (_cachedTotal >= _hydrated[id]) {
-        if (callback) setTimeout(function () {
-          callback(_cachedTotal);
-        }, 0);
+      var cachedTotal = count(id);
+      if (cachedTotal >= _hydrated[id]) {
+        if (callback) setTimeout(function () { callback(cachedTotal); }, 0);
         return;
       }
       delete _hydrated[id];
@@ -563,93 +558,35 @@
       return;
     }
     _hydrating[id] = callback ? [callback] : [];
-    var snapshots = [];
-    var primaryCount = 0;
-    var pending = 1;
-    var finished = false;
-    function collect(raw, isPrimary) {
-      var rows = normalize(raw);
-      if (isPrimary) primaryCount = Math.max(primaryCount, rows.length);
-      if (rows.length) snapshots.push(rows);
-    }
-    function readLocal(k) {
+    var done = false;
+    function finish(raw) {
+      if (done) return;
+      done = true;
       try {
-        if (window.akiniStore && window.akiniStore.rawLSGet) {
-          var raw = window.akiniStore.rawLSGet(k);
-          if (raw) return raw;
-        }
-        /* 配额兜底或存储层接管后，最新快照可能只在内存镜像里；
-           原始 LS 读空不能直接当成备份不存在。 */
-        if (window.akiniStore && window.akiniStore.memoryGet) {
-          var mem = window.akiniStore.memoryGet(k);
-          if (mem) return mem;
-        }
-        return localStorage.getItem(k) || "";
-      } catch (e) {
-        return "";
-      }
-    }
-    function finish() {
-      if (finished) return;
-      finished = true;
-      try {
-        if (snapshots.length) {
-          snapshots.sort(function (a, b) {
-            return b.length - a.length;
-          });
-          var merged = snapshots[0];
-          for (var i = 1; i < snapshots.length; i++) merged = mergeRows(merged, snapshots[i]);
-          var previousTotal = count(id);
-          replace(id, merged, { silent: true, authoritative: true, mergeAll: true });
-          var hydratedTotal = count(id);
-          /* 面板触发恢复时聊天可能已经打开：旧快照之前补回的历史要计入分页起点，
-             否则下一次上滑会再次取到同一批消息。 */
-          try {
-            var starts = window.__akiniChatStart;
-            if (starts && typeof starts[id] === "number" && hydratedTotal > previousTotal)
-              starts[id] += hydratedTotal - previousTotal;
-            window.__akiniChatTotal = window.__akiniChatTotal || {};
-            window.__akiniChatTotal[id] = hydratedTotal;
-          } catch (e) {}
-          if (hydratedTotal > primaryCount) persistSoon(id);
-        }
+        if (raw) replace(id, raw, { silent: true, authoritative: true });
       } catch (e) {}
-      var callbacks = _hydrating[id] || [];
-      delete _hydrating[id];
       var total = count(id);
       if (total > 0) _hydrated[id] = total;
+      var callbacks = _hydrating[id] || [];
+      delete _hydrating[id];
       callbacks.forEach(function (cb) {
-        try {
-          cb(total);
-        } catch (e) {}
+        try { cb(total); } catch (e) {}
       });
     }
-    function readIdb(k, isPrimary) {
-      pending++;
-      try {
-        window._idbStore.get(k, function (raw) {
-          try {
-            collect(raw || "", isPrimary);
-          } catch (e) {}
-          pending--;
-          if (!pending) finish();
-        });
-      } catch (e) {
-        pending--;
-        if (!pending) finish();
-      }
+    /* 正常打开只读取主记录。备份合并属于显式恢复流程，不在每次点开聊天时
+       对多份完整历史逐条创建 DOM 去重。 */
+    var primary = readRaw(id);
+    if (primary && window.__akiniStorageRestored) {
+      finish(primary);
+      return;
     }
-    try {
-      collect(readRaw(id), true);
-      collect(readLocal("akini_chat_history_backup_" + id), false);
-      collect(readLocal("akini_full_backup_" + id), false);
-      if (window._idbStore && window._idbStore.get) {
-        readIdb(key(id), true);
-        readIdb("akini_chat_history_backup_" + id, false);
-      }
-    } catch (e) {}
-    pending--;
-    if (!pending) finish();
+    if (window._idbStore && window._idbStore.get) {
+      try {
+        window._idbStore.get(key(id), function (raw) { finish(raw || ""); });
+        return;
+      } catch (e) {}
+    }
+    finish(primary || "");
   }
 
   function flush() {
@@ -727,32 +664,6 @@
       _hydrated = {};
     }
   }
-
-  /* 启动对账完成后空闲预热当前会话：把首次点进聊天的 IDB 读取/合并挪到后台，
-     避免用户点开对话框时才解析几周的历史、感觉「每次进去都有延迟」。 */
-  try {
-    window.addEventListener("akini-storage-restored", function () {
-      var idle =
-        window.requestIdleCallback ||
-        function (fn) {
-          return setTimeout(fn, 1500);
-        };
-      idle(function () {
-        try {
-          if (document.hidden) return;
-          var id =
-            window.akiniContacts && window.akiniContacts.getActiveChatId
-              ? window.akiniContacts.getActiveChatId()
-              : null;
-          if (!id && window.__akiniDefaultContact) {
-            var target = window.__akiniDefaultContact();
-            id = target && target.id;
-          }
-          if (id) hydrate(id, function () {});
-        } catch (e) {}
-      });
-    });
-  } catch (e) {}
 
   window.__akiniChatLog = {
     key: key,

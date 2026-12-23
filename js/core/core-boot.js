@@ -648,28 +648,3 @@
     true,
   );
 })();
-
-(function () {
-  function healChatBg() {
-    try {
-      var cb = document.getElementById("chatBody");
-      if (!cb) return;
-      var v = cb.getAttribute("data-current-bg");
-      if (!v) return;
-      var want = 'url("' + v + '")';
-      [cb, document.getElementById("app-chat")].forEach(function (el) {
-        if (!el || !el.style || el.style.getPropertyValue("background-image") === want) return;
-        el.style.setProperty("background-image", want, "important");
-        el.style.setProperty("background-size", "cover", "important");
-        el.style.setProperty("background-position", "center", "important");
-        el.style.setProperty("background-repeat", "no-repeat", "important");
-      });
-    } catch (e) {}
-  }
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) healChatBg();
-  });
-  window.addEventListener("pageshow", function (e) {
-    if (e && e.persisted) healChatBg();
-  });
-})();

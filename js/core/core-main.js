@@ -2443,144 +2443,40 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
           }
         }
       }
-function X(t, e, initial) {
-        if (jn) {
-          var n = __akiniStripTypingRows(t),
-            i = jn.getAttribute("data-rendered-chat-id") === String(e || ""),
-            a = String(e || "") + "|" + n.length + "|" + n.slice(-128),
-            o = jn.querySelectorAll(".msg-row").length;
-          if (i && jn.__akiniLastRenderKey === a && o > 0) I();
-          else {
-            ((jn.__akiniLastRenderKey = a));
-            try {
-              delete window.__akiniChatBackfillTs;
-            } catch (t) {}
-            var r =
-                (window.__akiniChatTotal && window.__akiniChatTotal[e]) ||
-                __akiniCountMsgRowsFast(n),
-              _want = (window.__akiniShownRows && window.__akiniShownRows[e]) || AKINI_CHAT_BATCH_SIZE,
-              c = Y(n, _want);
-            var _domMaxTs = 0;
-            if (i)
-              try {
-                var _rowsDom = jn.querySelectorAll(".msg-row[data-ts]");
-                for (var _di = 0; _di < _rowsDom.length; _di++) {
-                  var _dv = parseInt(_rowsDom[_di].getAttribute("data-ts"), 10) || 0;
-                  _dv > _domMaxTs && (_domMaxTs = _dv);
-                }
-              } catch (_dte) {}
-            /* 对齐 ZY：DOM 里已有内容时走增量插入，不做全量 innerHTML 重建。
-               之前的 !window.__akiniChatLog 条件导致有 chatLog 时永远全量重建 →
-               每次打开聊天/hydrate 回调都销毁全部 DOM → 卡顿 + 图片重新加载 → 闪烁。
-               现在只要 DOM 有内容（_domMaxTs > 0）就优先增量。 */
-            if (_domMaxTs > 0) {
-              var _addSrc = __akiniChatSliceAfterTs(n, _domMaxTs);
-              if (_addSrc) {
-                try {
-                  var _addHtml = Gt(_addSrc, e).replace(/\s*akini-jump-flash/g, "");
-                  jn.insertAdjacentHTML("beforeend", _addHtml);
-                  __akiniPatchChatAvatars(jn, e);
-                  try {
-                    var _rowsNow = jn.querySelectorAll(".msg-row");
-                    if (_rowsNow.length > 80) {
-                      for (var _ri = 0, _rexc = _rowsNow.length - 80; _ri < _rexc; _ri++)
-                        _rowsNow[_ri] && _rowsNow[_ri].remove();
-                    }
-                  } catch (_re) {}
-                  try {
-                    window.__akiniMedia && window.__akiniMedia.resolve(jn);
-                    window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
-                  } catch (_me) {}
-                  jn.scrollTop = jn.scrollHeight;
-                  try {
-                    p(e);
-                  } catch (_pe) {}
-                  try {
-                    I();
-                  } catch (_ie) {}
-                  try {
-                    N();
-                  } catch (_ne) {}
-                  return;
-                } catch (_ae) {}
-              }
-            }
-            if (i && _domMaxTs > 0 && o === __akiniCountMsgRowsFast(c)) {
-              I();
-              p(e);
-              N();
-              return;
-            }
-            ((c = Gt(c, e)),
-              (c = c.replace(/\s*akini-jump-flash/g, "")),
-              /* 对齐 ZY：先离线解析成 Fragment，再一次挂载，避免逐条触发布局。 */
-              (jn.innerHTML = ""),
-              jn.appendChild(document.createRange().createContextualFragment(c)),
-              /* 在真实 DOM 上 patch 头像（替代 Gt 的 DOMParser 重路径） */
-              __akiniPatchChatAvatars(jn, e),
-              V(e));
-            /* 整段重渲染：底部隐藏计数归零 */
-            try {
-              window.__akiniBottomHidden = window.__akiniBottomHidden || {};
-              window.__akiniBottomHidden[e] = 0;
-            } catch (_bh) {}
-            try {
-              jn.setAttribute(
-                "data-rendered-chat-id",
-                window.akiniContacts ? window.akiniContacts.getActiveChatId() : "",
-              );
-            } catch (t) {}
-            try {
-              window.__akiniMedia && window.__akiniMedia.resolve(jn);
-              window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
-            } catch (t) {}
-            jn.scrollTop = jn.scrollHeight;
-            try {
-              for (var s = Date.now() + 1500, l = jn.querySelectorAll("img"), d = 0; d < l.length; d++)
-                (function (t) {
-                  t.complete ||
-                    t.addEventListener(
-                      "load",
-                      function () {
-                        if (!(Date.now() > s))
-                          try {
-                            jn.scrollHeight - jn.scrollTop - jn.clientHeight < 260 && (jn.scrollTop = jn.scrollHeight);
-                          } catch (t) {}
-                      },
-                      {
-                        once: !0,
-                      },
-                    );
-                })(l[d]);
-            } catch (t) {}
-            try {
-              var u = AKINI_CHAT_BATCH_SIZE + 10,
-                m = jn.querySelectorAll(".msg-row");
-              if (m.length > u)
-                for (var w = m.length - u, g = 0; g < w; g++) {
-                  var f = m[g];
-                  f && f.parentNode && f.parentNode.removeChild(f);
-                }
-            } catch (t) {}
-            try {
-              if (window.__akiniChatLog) {
-                var _actualRows = jn.querySelectorAll(".msg-row").length;
-                var _totalNow = window.__akiniChatLog.count(e);
-                var _startsNow = (window.__akiniChatStart = window.__akiniChatStart || {});
-                _startsNow[e] = Math.max(0, _totalNow - _actualRows);
-                window.__akiniShownRows = window.__akiniShownRows || {};
-                window.__akiniShownRows[e] = _totalNow - _startsNow[e];
-              }
-            } catch (_windowInit) {}
-            initial ? requestAnimationFrame(I) : I();
-            try {
-              p(e);
-            } catch (t) {}
-            try {
-              N();
-            } catch (t) {}
-          }
+function X(t, e) {
+        if (!jn) return;
+        var n = __akiniStripTypingRows(t),
+          want = (window.__akiniShownRows && window.__akiniShownRows[e]) || AKINI_CHAT_BATCH_SIZE,
+          c = Y(n, want),
+          key = String(e || "") + "|" + c.length + "|" + c.slice(-128),
+          sameChat = jn.getAttribute("data-rendered-chat-id") === String(e || "");
+        if (sameChat && jn.__akiniLastRenderKey === key && jn.querySelector(".msg-row")) return;
+        jn.__akiniLastRenderKey = key;
+        c = Gt(c, e).replace(/\s*akini-jump-flash/g, "");
+        /* 对齐 ZY：只处理当前批次，离线生成 Fragment 后一次挂载。 */
+        jn.innerHTML = "";
+        jn.appendChild(document.createRange().createContextualFragment(c));
+        jn.setAttribute("data-rendered-chat-id", String(e || ""));
+        __akiniPatchChatAvatars(jn, e);
+        V(e);
+        window.__akiniBottomHidden = window.__akiniBottomHidden || {};
+        window.__akiniBottomHidden[e] = 0;
+        try {
+          window.__akiniMedia && window.__akiniMedia.resolve(jn);
+          window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
+        } catch (t) {}
+        jn.scrollTop = jn.scrollHeight;
+        if (window.__akiniChatLog) {
+          var total = window.__akiniChatLog.count(e),
+            actual = jn.querySelectorAll(".msg-row").length,
+            starts = (window.__akiniChatStart = window.__akiniChatStart || {});
+          starts[e] = Math.max(0, total - actual);
+          window.__akiniShownRows = window.__akiniShownRows || {};
+          window.__akiniShownRows[e] = total - starts[e];
         }
+        I();
+        p(e);
+        N();
       }
 function Q(t, e) {
         try {
@@ -4644,7 +4540,7 @@ function Zt(t, e) {
         function f(t) {
           jn &&
             ((window._restoringChatHistory = !0),
-            X(t || "", window.akiniContacts ? window.akiniContacts.getActiveChatId() : "", !0),
+            X(t || "", window.akiniContacts ? window.akiniContacts.getActiveChatId() : ""),
             requestAnimationFrame(function () {
               jn.scrollTop = jn.scrollHeight;
             }),
@@ -4652,7 +4548,7 @@ function Zt(t, e) {
               window._restoringChatHistory = !1;
               try {
                 document.getElementById("chatBody") &&
-                  document.querySelectorAll(".bubble.survey-bubble[data-survey-id]").forEach(function (t) {
+                  jn.querySelectorAll(".bubble.survey-bubble[data-survey-id]").forEach(function (t) {
                     var e = t.getAttribute("data-survey-id"),
                       n = null;
                     if (
