@@ -1859,7 +1859,6 @@ body.dark-mode .chat-top-bar-blur .chat-blur-l5 {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 100px 14px 90px;
-  transition: background 0.3s;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

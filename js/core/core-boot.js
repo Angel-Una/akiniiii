@@ -557,27 +557,14 @@
               return;
             }
             img.__mhPending = hash;
-            var delays = [1000, 4000, 12000];
-            var load = function (attempt) {
-              self.get(hash, function (src) {
-                if (src) {
-                  apply(src);
-                  return;
-                }
-                if (attempt < delays.length) {
-                  var next = function () {
-                    load(attempt + 1);
-                  };
-                  if (window.requestIdleCallback) requestIdleCallback(next, { timeout: delays[attempt] });
-                  else setTimeout(next, delays[attempt]);
-                } else if (img.getAttribute("data-mh") === hash) {
-                  img.__mhPending = "";
-                  img.classList.add("akini-media-missing");
-                  img.alt = "图片丢失";
-                }
-              });
-            };
-            load(0);
+            self.get(hash, function (src) {
+              if (src) return apply(src);
+              if (img.getAttribute("data-mh") === hash) {
+                img.__mhPending = "";
+                img.classList.add("akini-media-missing");
+                img.alt = "图片丢失";
+              }
+            });
           })(imgs[i]);
       },
     };

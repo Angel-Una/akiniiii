@@ -4738,34 +4738,43 @@ function ee(t) {
         var body = document.getElementById("chatBody");
         var app = document.getElementById("app-chat");
         var key = "akini_chat_bg_" + t;
-        function paint(src) {
-          [app, body].forEach(function (el) {
-            if (!el || !el.style) return;
-            el.style.removeProperty("transition");
-            el.style.removeProperty("opacity");
-            if (src) {
-              var value = 'url("' + src + '")';
-              if (el.style.getPropertyValue("background-image") !== value)
-                el.style.setProperty("background-image", value, "important");
-              el.style.setProperty("background-size", "cover", "important");
-              el.style.setProperty("background-position", "center", "important");
-              el.style.setProperty("background-repeat", "no-repeat", "important");
-            } else {
-              el.style.removeProperty("background-image");
-              el.style.removeProperty("background-size");
-              el.style.removeProperty("background-position");
-              el.style.removeProperty("background-repeat");
-            }
-          });
-          if (body) {
-            body.setAttribute("data-current-bg", src || "");
-            body.setAttribute("data-current-bg-chat", t);
-          }
-        }
         var cached = "";
         try {
           cached = window.akiniStore && window.akiniStore.getSync ? window.akiniStore.getSync(key) || "" : "";
         } catch (e) {}
+        /* 同一会话的同一背景已经上屏，直接返回，不重复读库、改样式或触发图片解码。 */
+        if (
+          body &&
+          body.getAttribute("data-current-bg-chat") === String(t) &&
+          (body.getAttribute("data-current-bg") || "") === cached
+        )
+          return;
+        function paint(src) {
+          /* 与 ZY 一样只绘制一个固定背景层，滚动区不再重复绘制同一张大图。 */
+          if (app) {
+            if (src) {
+              var value = 'url("' + src + '")';
+              if (app.style.getPropertyValue("background-image") !== value)
+                app.style.setProperty("background-image", value, "important");
+              app.style.setProperty("background-size", "cover", "important");
+              app.style.setProperty("background-position", "center", "important");
+              app.style.setProperty("background-repeat", "no-repeat", "important");
+            } else {
+              app.style.removeProperty("background-image");
+              app.style.removeProperty("background-size");
+              app.style.removeProperty("background-position");
+              app.style.removeProperty("background-repeat");
+            }
+          }
+          if (body) {
+            body.style.removeProperty("background-image");
+            body.style.removeProperty("background-size");
+            body.style.removeProperty("background-position");
+            body.style.removeProperty("background-repeat");
+            body.setAttribute("data-current-bg", src || "");
+            body.setAttribute("data-current-bg-chat", t);
+          }
+        }
         if (cached) {
           paint(cached);
           return;
@@ -4780,8 +4789,7 @@ function ee(t) {
             paint(src);
             return;
           }
-          var currentChat = body && body.getAttribute("data-current-bg-chat");
-          if (!body || (currentChat && currentChat !== t) || !body.getAttribute("data-current-bg")) paint("");
+          paint("");
         });
       }
 function me(t) {
@@ -8058,17 +8066,7 @@ window.__akiniResetHomeScroll = function () {
           function m() {
             if (d) return d;
             var e = r(t, []);
-            if (
-              (console.log(
-                "[联系人] f()读取,数量:",
-                (e || []).length,
-                "有头像:",
-                (e || []).filter(function (t) {
-                  return t && t.avatar && "" !== t.avatar && "" !== t.avatar;
-                }).length,
-              ),
-              !Array.isArray(e) || 0 === e.length)
-            )
+            if (!Array.isArray(e) || 0 === e.length)
               try {
                 var n = sessionStorage.getItem("akini_contacts_emergency");
                 if (n) {
@@ -11212,12 +11210,14 @@ ze &&
                 (window._idbStore.set(n, ""), window._idbStore.set(n + "_backup", ""));
             } catch (t) {}
           }
-          e &&
-            ((e.style.backgroundImage = ""),
-            (e.style.backgroundSize = ""),
-            (e.style.backgroundPosition = ""),
-            (e.style.backgroundRepeat = ""),
-            e.setAttribute("data-current-bg", ""));
+          [e, document.getElementById("app-chat")].forEach(function (el) {
+            if (!el) return;
+            (el.style.backgroundImage = ""),
+              (el.style.backgroundSize = ""),
+              (el.style.backgroundPosition = ""),
+              (el.style.backgroundRepeat = "");
+          });
+          e && (e.setAttribute("data-current-bg", ""), e.setAttribute("data-current-bg-chat", t || ""));
           try {
             void 0 !== At && At && ((At.style.display = "none"), (At.style.pointerEvents = "none"));
           } catch (t) {}
@@ -11235,16 +11235,11 @@ ki = document.getElementById("changeChatWallpaperBtn"),
           const e = window.akiniContacts ? window.akiniContacts.getActiveChatId() : null,
             n = new FileReader();
           ((n.onload = function (t) {
-            const n = document.getElementById("chatBody");
-            (n &&
-              (__akiniGuardBg(n, t.target.result),
-              (n.style.backgroundSize = "cover"),
-              (n.style.backgroundPosition = "center"),
-              (n.style.backgroundRepeat = "no-repeat"),
-              /* 记录当前壁纸：回到前台/重进聊天时的自愈要以它为准 */
-              n.setAttribute("data-current-bg", t.target.result)),
-              e && rt("akini_chat_bg_" + e, t.target.result),
-              At && ((At.style.display = "none"), (At.style.pointerEvents = "none")));
+            if (e) {
+              rt("akini_chat_bg_" + e, t.target.result);
+              ee(e);
+            }
+            At && ((At.style.display = "none"), (At.style.pointerEvents = "none"));
           }),
             n.readAsDataURL(t),
             (this.value = ""));
