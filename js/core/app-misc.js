@@ -793,103 +793,53 @@
   }
   window.__akiniOpenMiniBubblePicker = openPicker;
 
+  var _mbObsBody = null;
   function boot() {
     var body = document.getElementById("chatBody");
-    if (body && body !== _mbObsBody) {
-      _mbObsBody = body;
-      body.__mbObs = 1;
-      try {
-        var _mbScanTimer = null,
-          _mbApplyRaf = null,
-          _mbMutBatch = [],
-          _mbMutPending = false;
-        var _mbObserve = function (t, c, f) {
-          var o = new MutationObserver(f);
-          o.observe(t, c);
-          return o;
-        };
-        var _mbRaf =
-          window.requestAnimationFrame ||
-          function (f) {
-            return setTimeout(f, 16);
-          };
-        _mbObserve(body, { childList: true, subtree: true }, function (muts) {
-          /* 同帧合并：一帧内的多次变动先攒起来，统一处理一次，不丢弃任何一条 */
-          for (var k = 0; k < muts.length; k++) _mbMutBatch.push(muts[k]);
-          if (_mbMutPending) return;
-          _mbMutPending = true;
-          _mbRaf(function () {
-            _mbMutPending = false;
-            var batch = _mbMutBatch;
-            _mbMutBatch = [];
-            if (!batch.length) return;
-            if (!_mbApplyRaf) {
-              _mbApplyRaf = _mbRaf(function () {
-                _mbApplyRaf = null;
-                try {
-                  applyAll();
-                } catch (e) {}
-              });
-            }
-            /* 摇骰子只对新消息有意义，仍然防抖，避免连续 DOM 变动触发大量 scan */
-            if (_mbScanTimer) clearTimeout(_mbScanTimer);
-            _mbScanTimer = setTimeout(scan, 300);
-          });
-        });
-      } catch (e) {}
-    }
-    /* 本地两层都没数据时，从 IndexedDB 异步补一次（同步接口拿不到异步值） */
-    try {
-      if (!localStorage.getItem(MAP_KEY) && window._idbStore && window._idbStore.get) {
-        window._idbStore.get(MAP_KEY, function (v) {
-          if (v && !localStorage.getItem(MAP_KEY)) {
-            try {
-              localStorage.setItem(MAP_KEY, v);
-            } catch (e) {}
-            try {
-              window.akiniStore && window.akiniStore.memorySet && window.akiniStore.memorySet(MAP_KEY, v);
-            } catch (e) {}
-            try {
-              applyAll();
-            } catch (e) {}
+    if (!body || body === _mbObsBody) return;
+    _mbObsBody = body;
+
+    var scanTimer = null;
+    var applyRaf = null;
+    var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+    /* 只关心直接新增的消息行。卡片状态、头像等嵌套变化不再触发全量扫描。 */
+    new MutationObserver(function (muts) {
+      var hasNewRow = false;
+      for (var i = 0; i < muts.length && !hasNewRow; i++) {
+        var added = muts[i].addedNodes || [];
+        for (var j = 0; j < added.length; j++) {
+          var node = added[j];
+          if (node.nodeType === 1 && node.classList && node.classList.contains("msg-row")) {
+            hasNewRow = true;
+            break;
           }
+        }
+      }
+      if (!hasNewRow) return;
+      if (!applyRaf) {
+        applyRaf = raf(function () {
+          applyRaf = null;
+          applyAll();
         });
       }
-    } catch (e) {}
-    scan();
-    /* 启动对账完成后重新贴一次已保存的小气泡（启动早期表可能还没水合完） */
-    try {
-      window.addEventListener("akini-storage-restored", function () {
-        if (boot_bodyChanged()) return;
+      if (scanTimer) clearTimeout(scanTimer);
+      scanTimer = setTimeout(scan, 300);
+    }).observe(body, { childList: true });
+
+    if (!localStorage.getItem(MAP_KEY) && window._idbStore && window._idbStore.get) {
+      window._idbStore.get(MAP_KEY, function (v) {
+        if (!v || localStorage.getItem(MAP_KEY)) return;
         try {
-          applyAll();
+          localStorage.setItem(MAP_KEY, v);
+          if (window.akiniStore && window.akiniStore.memorySet) window.akiniStore.memorySet(MAP_KEY, v);
         } catch (e) {}
+        applyAll();
       });
-    } catch (e) {}
-    /* 低频兜底：聊天重渲染（core 可能整块替换 DOM 或重算 data-ts）后，
-       把已保存的小气泡重新贴回去；不摇骰子、不写盘，开销很小 */
-    if (!_mbTick) {
-      _mbTick = setInterval(function () {
-        if (document.hidden) return;
-        try {
-          if (boot_bodyChanged()) return; /* 换了新 chatBody：重挂观察者并重新扫描 */
-          applyAll();
-        } catch (e) {}
-      }, 5000);
     }
+    scan();
   }
-  var _mbObsBody = null,
-    _mbTick = null;
-  function boot_bodyChanged() {
-    var body = document.getElementById("chatBody");
-    if (!body) return false;
-    if (body !== _mbObsBody) {
-      boot();
-      return true;
-    }
-    return false;
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  window.addEventListener("akini-storage-restored", applyAll);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
   else boot();
   setTimeout(boot, 1000);
 })();

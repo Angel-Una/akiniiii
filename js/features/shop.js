@@ -1028,7 +1028,6 @@
 
 (function () {
   var PROB_KEYS = {
-    emoji: "akini_prob_emoji",
     quote: "akini_prob_quote",
     miniBubble: "akini_prob_miniBubble",
     poke: "akini_prob_poke",
@@ -1045,7 +1044,6 @@
     groupAtOther: "akini_prob_groupAtOther",
     groupTransferOther: "akini_prob_groupTransferOther",
     groupTransferMe: "akini_prob_groupTransferMe",
-    replySticker: "akini_prob_replySticker",
     pinyinCard: "akini_prob_pinyinCard",
     emojiMixMsg: "akini_prob_emojiMixMsg",
     postWithSticker: "akini_prob_postWithSticker",
@@ -1060,7 +1058,6 @@
     taPhoneMail: "akini_prob_taPhoneMail",
   };
   var DEFAULT_PROBS = {
-    emoji: 20,
     quote: 30,
     miniBubble: 10,
     poke: 3,
@@ -1077,7 +1074,6 @@
     groupAtOther: 5,
     groupTransferOther: 15,
     groupTransferMe: 15,
-    replySticker: 20,
     pinyinCard: 30,
     emojiMixMsg: 20,
     postWithSticker: 10,
@@ -1221,7 +1217,7 @@
        老存档里写死的 20 一直没被迁掉，设置页读的又是存档值 → 用户看到的还是 20%。
        补进 RESET_KEYS 并升版本，让存量安装一次性回到 10%。 */
     /* poke 默认值从未变过，不能收进强制重置列表：否则换版本时会覆盖用户自己改过的拍一拍概率 */
-    var RESET_KEYS = ["noReply", "taTransfer", "emoji", "quote", "miniBubble", "surveyInvite", "shopCard", "pinyinCard"];
+    var RESET_KEYS = ["noReply", "taTransfer", "quote", "miniBubble", "surveyInvite", "shopCard", "pinyinCard"];
     var applyValues = function (forceReset) {
       try {
         for (var k in DEFAULT_PROBS) {
@@ -1276,7 +1272,6 @@
   function __akiniShopInit() {
     resetProbDefaultsIfNeeded();
     installOnceExtras();
-    bindProbInput("probEmoji", "emoji");
     bindProbInput("probQuote", "quote");
     bindProbInput("probMiniBubble", "miniBubble");
     bindProbInput("probPoke", "poke");
@@ -1287,7 +1282,6 @@
     bindProbInput("probIncomingCall", "incomingCall");
     bindProbInput("probCollectTransfer", "collectTransfer");
     bindProbInput("probMeaningfulNumber", "meaningfulNumber");
-    bindProbInput("probReplySticker", "replySticker");
     bindProbInput("probPinyinCard", "pinyinCard");
     bindProbInput("probEmojiMixMsg", "emojiMixMsg");
     bindProbInput("probPostWithSticker", "postWithSticker");

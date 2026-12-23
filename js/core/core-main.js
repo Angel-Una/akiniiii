@@ -41,9 +41,7 @@
       Array.prototype.forEach.call(imgs, resolveOne);
     } catch (e) {}
   };
-  /* 单聊头像统一：历史消息把当时的头像 HTML 直接存进了聊天记录，
-     换过头像后老消息显示旧头像、新消息显示新头像，同一个人出现两个头像。
-     这里在渲染后把默认联系人单聊里的对方头像统一成当前头像。 */
+  /* 单聊对方头像在渲染后读取联系人的当前资料，不使用消息创建时的旧值。 */
   function normalizeOtherAvatars(root) {
     try {
       if (!root || !root.querySelector) return;
@@ -275,8 +273,11 @@
     };
     function e(e) {
       try {
-        var n = parseFloat(localStorage.getItem("akini_prob_" + e) || "");
-        if (!isNaN(n) && n >= 0) return Math.min(1, n / 100);
+        /* 回复带表情包、纯 emoji 使用固定默认概率，不再读取已删除的自定义项。 */
+        if ("replySticker" !== e && "emoji" !== e) {
+          var n = parseFloat(localStorage.getItem("akini_prob_" + e) || "");
+          if (!isNaN(n) && n >= 0) return Math.min(1, n / 100);
+        }
       } catch (t) {}
       var i = t[e];
       return "number" == typeof i ? i : 0;
@@ -1442,7 +1443,8 @@ function j(t, e, n, i) {
             window.__akiniPendingReplyMap = window.__akiniPendingReplyMap || {};
             var o = window.__akiniPendingReplyMap[t];
             (o
-              ? (o.count++, e && (o.memberId = e))
+              ? /* 与 ZY 一致：连发只重置同一轮，不按消息数叠加回复。 */
+                ((o.count = 1), e && (o.memberId = e))
               : ((o = {
                   count: 1,
                   memberId: e || null,
@@ -1927,6 +1929,7 @@ function G(t, e, n, i, a) {
         if (b && b.length) {
           A = b.slice();
         } else {
+          /* 一轮回复只抽一次数量：75% 为 1 条，其余为 2/3 条，与 ZY 一致。 */
           var T = window.AKR.getReplyCount();
           for (var M = 0; M < T; M++) {
             var B = window.pickWordCards ? window.pickWordCards(1, e && e.id) : "";
@@ -2440,7 +2443,7 @@ window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
           }
         }
       }
-function X(t, e) {
+function X(t, e, initial) {
         if (jn) {
           var n = __akiniStripTypingRows(t),
             i = jn.getAttribute("data-rendered-chat-id") === String(e || ""),
@@ -2510,7 +2513,9 @@ function X(t, e) {
             }
             ((c = Gt(c, e)),
               (c = c.replace(/\s*akini-jump-flash/g, "")),
-              (jn.innerHTML = c),
+              /* 对齐 ZY：先离线解析成 Fragment，再一次挂载，避免逐条触发布局。 */
+              (jn.innerHTML = ""),
+              jn.appendChild(document.createRange().createContextualFragment(c)),
               /* 在真实 DOM 上 patch 头像（替代 Gt 的 DOMParser 重路径） */
               __akiniPatchChatAvatars(jn, e),
               V(e));
@@ -2529,14 +2534,7 @@ function X(t, e) {
               window.__akiniMedia && window.__akiniMedia.resolve(jn);
               window.__akiniNormalizeOtherAvatars && window.__akiniNormalizeOtherAvatars(jn);
             } catch (t) {}
-            ((jn.scrollTop = jn.scrollHeight),
-              [500].forEach(function (t) {
-                setTimeout(function () {
-                  try {
-                    jn.scrollTop = jn.scrollHeight;
-                  } catch (t) {}
-                }, t);
-              }));
+            jn.scrollTop = jn.scrollHeight;
             try {
               for (var s = Date.now() + 1500, l = jn.querySelectorAll("img"), d = 0; d < l.length; d++)
                 (function (t) {
@@ -2574,7 +2572,7 @@ function X(t, e) {
                 window.__akiniShownRows[e] = _totalNow - _startsNow[e];
               }
             } catch (_windowInit) {}
-            I();
+            initial ? requestAnimationFrame(I) : I();
             try {
               p(e);
             } catch (t) {}
@@ -3999,7 +3997,8 @@ function jt(t, e) {
             : e || (window.__akiniLineAvatarImg ? window.__akiniLineAvatarImg() : "");
       }
 function qt(t) {
-        return !(!t || "string" != typeof t || 0 !== t.indexOf("data:image/svg"));
+        /* 只排除内置占位头像；用户自己的 SVG 头像也必须在历史消息中更新。 */
+        return !!(t && window.__akiniIsDefaultAvatarToken && window.__akiniIsDefaultAvatarToken(t));
       }
 function Jt(t) {
         if (!t || "string" != typeof t) return "";
@@ -4589,7 +4588,18 @@ function Zt(t, e) {
             window.__akiniChatTotal[t] = _totalRows || __akiniCountMsgRowsFast(d);
             f(d);
           };
-          __renderChatNow();
+          /* 先让聊天页完成首帧切换，再渲染消息；hydrate 回调复用同一帧，避免重复渲染。 */
+          var _openRenderQueued = !1,
+            _scheduleOpenRender = function () {
+              if (_openRenderQueued) return;
+              _openRenderQueued = !0;
+              requestAnimationFrame(function () {
+                _openRenderQueued = !1;
+                if (window.__akiniChatGen !== w || window.akiniContacts.getActiveChatId() !== t) return;
+                __renderChatNow();
+              });
+            };
+          _scheduleOpenRender();
           /* 打开聊天只恢复已有输入状态，不创建新的回复或计时器。 */
           (function () {
             /* 仅清理过期 typing 视觉，不安排新回复 */
@@ -4621,9 +4631,9 @@ function Zt(t, e) {
                 if (!_h) return;
                 W[t] = __akiniCapHistory(_h, t, 150);
                 if (d && _newTotal === _totalRows && _h === d) return;
-                window.__akiniShownRows[t] = AKINI_CHAT_BATCH_SIZE;
-                window.__akiniBottomHidden[t] = 0;
-                f(_h);
+                d = _h;
+                _totalRows = _newTotal;
+                _scheduleOpenRender();
               }),
             e && te(),
             N();
@@ -4634,7 +4644,7 @@ function Zt(t, e) {
         function f(t) {
           jn &&
             ((window._restoringChatHistory = !0),
-            X(t || "", window.akiniContacts ? window.akiniContacts.getActiveChatId() : ""),
+            X(t || "", window.akiniContacts ? window.akiniContacts.getActiveChatId() : "", !0),
             requestAnimationFrame(function () {
               jn.scrollTop = jn.scrollHeight;
             }),
@@ -6654,6 +6664,7 @@ function En(t) {
         xn && clearTimeout(xn);
         ((function (t) {
           window.__akiniSyncingAvatars = !0;
+          try {
           const e =
               (document.getElementById("inputMyName") || {}).value || localStorage.getItem("akini_my_name") || "我",
             n = localStorage.getItem("akini_my_avatar") || localStorage.getItem("akini_icity_my_avatar") || "";
@@ -6865,12 +6876,20 @@ function En(t) {
           q && __akiniPatchAvatarCell(q, a);
           const J = document.getElementById("settingsTaAvatar");
           (J && __akiniPatchAvatarCell(J, c),
-            "function" == typeof window.syncAvatars && window.syncAvatars(t),
-            (window.__akiniSyncingAvatars = !1),
-            window.__akiniAvatarNeedsRefresh && ((window.__akiniAvatarNeedsRefresh = !1), En()));
+            "function" == typeof window.syncAvatars && window.syncAvatars(t));
+          } catch (err) {
+            console.warn("[avatar] 刷新失败", err);
+          } finally {
+            window.__akiniSyncingAvatars = !1;
+          }
+          if (window.__akiniAvatarNeedsRefresh) {
+            window.__akiniAvatarNeedsRefresh = !1;
+            En();
+          }
         })(Cn),
           (Cn = void 0));
       }
+window.__akiniRefreshAvatarViews = En;
 function An(t) {
         ((t = parseInt(t, 10)), (isNaN(t) || t < 1) && (t = Math.floor(4 * Math.random()) + 2));
         const e = window.pickWordCards(t);
@@ -8737,14 +8756,9 @@ window.__akiniResetHomeScroll = function () {
                       localStorage.setItem("akini_ta_name", e.name);
                     } catch (t) {}
                 }
-                return (
-                  En(),
-                  "function" == typeof renderIcityContactSelector && renderIcityContactSelector(),
-                  "function" == typeof renderIcityContactProfiles && renderIcityContactProfiles(),
-                  "function" == typeof window._renderIcity && window._renderIcity(),
-                  "function" == typeof window._renderPosts && window._renderPosts(),
-                  n[i]
-                );
+                /* En 统一刷新聊天、联系人、首页、动态等头像视图；这里不再重复全量渲染。 */
+                En();
+                return n[i];
               },
               deleteContact: function (t) {
                 var e = m();
@@ -10335,101 +10349,15 @@ window.__akiniBindSettingsControls = function () {
               window.__akiniBindSettingsControls && window.__akiniBindSettingsControls();
             })
           : window.__akiniBindSettingsControls && window.__akiniBindSettingsControls(),
+        /* 历史记录保留消息内容，头像只在当前 DOM 中按最新资料刷新。
+           不再逐会话解析、序列化并回写整段聊天 HTML。 */
         (window.__akiniFixHistoryAvatars = function () {
-          try {
-            if (!window.akiniContacts || !window.akiniContacts.getSessions) return;
-            var t = "";
-            try {
-              t = Jt(window.getMyAvatar ? window.getMyAvatar() : "");
-            } catch (t) {}
-            var e = t && !qt(t) ? t : "",
-              n = {};
-            try {
-              (window.akiniContacts.getContacts ? window.akiniContacts.getContacts() : []).forEach(function (t) {
-                if (t && t.name) {
-                  var e = "";
-                  (t.avatar && /^(data:|https?:|blob:)/.test(String(t.avatar)) && (e = String(t.avatar)),
-                    e && !qt(e) && (n[String(t.name)] = e));
-                }
-              });
-            } catch (t) {}
-            if (!e && !Object.keys(n).length) return;
-            var i = window.akiniContacts.getSessions() || {},
-              a = Object.keys(i),
-              o = 0;
-            !(function t() {
-              for (var r = Math.min(o + 5, a.length), c = o; c < r; c++) {
-                var s = a[c],
-                  l = i[s],
-                  d = "";
-                /* 先用原始值过滤，只有真的含内联 SVG 头像的会话才 join 历史 */
-                try {
-                  var _rawSvg = window.__akiniChatLog ? window.__akiniChatLog.raw(s) : "";
-                  if (_rawSvg && _rawSvg.indexOf("data:image/svg") >= 0)
-                    d = window.__akiniChatLog.html(s);
-                  else if (!window.__akiniChatLog) d = l && l.messagesHTML;
-                } catch (_svgE) {}
-                if (!(!d || d.length > 1048576 || d.indexOf("data:image/svg") < 0)) {
-                  var u = !1,
-                    m = "";
-                  try {
-                    var w = window.akiniContacts.getChatTarget(s);
-                    ((u = !(!w || "group" !== w.type)),
-                      w && !u && w.avatar && /^(data:|https?:|blob:)/.test(String(w.avatar)) && (m = String(w.avatar)));
-                  } catch (t) {}
-                  var g = m;
-                  try {
-                    var f = new DOMParser().parseFromString(d, "text/html"),
-                      y = !1;
-                    (e &&
-                      f.querySelectorAll(".msg-row.me .msg-avatar img").forEach(function (t) {
-                        (t.setAttribute("src", e), (y = !0));
-                      }),
-                      f.querySelectorAll(".msg-row.other .msg-avatar img").forEach(function (t) {
-                        var e = t.closest ? t.closest(".msg-avatar") : null,
-                          i = (e && e.getAttribute("data-sender-name")) || "",
-                          a = (i && n[i]) || (u ? "" : g) || "";
-                        a && (t.setAttribute("src", a), (y = !0));
-                      }),
-                      y &&
-                        window.akiniContacts.updateSession(s, {
-                          messagesHTML: f.body.innerHTML,
-                        }));
-                  } catch (t) {}
-                }
-              }
-              if ((o = r) < a.length) setTimeout(t, 25);
-              else {
-                var p = document.getElementById("chatBody");
-                if (p) {
-                  e &&
-                    p.querySelectorAll(".msg-row.me .msg-avatar img").forEach(function (t) {
-                      t.setAttribute("src", e);
-                    });
-                  var _ = window.akiniContacts ? window.akiniContacts.getActiveChatId() : "",
-                    h = _ ? window.akiniContacts.getChatTarget(_) : null,
-                    v = "";
-                  (h &&
-                    "group" !== h.type &&
-                    h.avatar &&
-                    /^(data:|https?:|blob:)/.test(String(h.avatar)) &&
-                    (v = String(h.avatar)),
-                    p.querySelectorAll(".msg-row.other .msg-avatar img").forEach(function (t) {
-                      var e = t.closest ? t.closest(".msg-avatar") : null,
-                        i = (e && e.getAttribute("data-sender-name")) || "",
-                        a = (i && n[i]) || (!i && v) || "";
-                      a && t.setAttribute("src", a);
-                    }));
-                }
-              }
-            })();
-          } catch (t) {}
+          var body = document.getElementById("chatBody");
+          var id = window.akiniContacts && window.akiniContacts.getActiveChatId
+            ? window.akiniContacts.getActiveChatId()
+            : null;
+          if (body && id) __akiniPatchChatAvatars(body, id);
         }),
-        setTimeout(function () {
-          try {
-            window.__akiniFixHistoryAvatars();
-          } catch (t) {}
-        }, 12e3),
         (window._restoringData = !0),
         setTimeout(function () {
           window._restoringData && (console.warn("[Akini] restore timeout, force opening data gate"), Lt());
@@ -10611,16 +10539,12 @@ pe &&
           t &&
             ye &&
             (St(t, function (t) {
-              window.akiniContacts.updateContact(ye, {
-                avatar: t,
-              });
+              window.akiniContacts.updateContact(ye, { avatar: t });
               var e = document.getElementById("contactDetailAvatar");
-              (e && (setHtmlKeepInput(e, zt(t, 80)), e.setAttribute("data-avatar", t)),
-                fe(),
-                Xt(),
-                En(),
-                "function" == typeof renderHomeAvatarContacts && renderHomeAvatarContacts(),
-                "function" == typeof window._renderIcity && window._renderIcity());
+              if (e) {
+                setHtmlKeepInput(e, zt(t, 80));
+                e.setAttribute("data-avatar", t);
+              }
             }),
             (this.value = ""));
         });
@@ -11016,11 +10940,7 @@ ii &&
               }
               var n = document.getElementById("mpTaAvatarImg");
               (n && __akiniGuardSrc(n, t),
-                En(),
-                window.renderBeautifyContacts && window.renderBeautifyContacts(),
-                window.renderHomeAvatarContacts && window.renderHomeAvatarContacts(),
-                At && ((At.style.display = "none"), (At.style.pointerEvents = "none")),
-                "function" == typeof window._renderIcity && window._renderIcity());
+                At && ((At.style.display = "none"), (At.style.pointerEvents = "none")));
             }),
             (this.value = ""));
         });
@@ -11041,12 +10961,8 @@ oi = document.getElementById("changeMyAvatarBtn"),
             const t = this.files[0];
             t &&
               (St(t, function (t) {
-                (x("my", t),
-                  rt("akini_my_avatar", t),
-                  "function" == typeof window.__akiniForceApplyAvatars && window.__akiniForceApplyAvatars(t),
-                  En(t),
-                  At && ((At.style.display = "none"), (At.style.pointerEvents = "none")),
-                  "function" == typeof window._renderIcity && window._renderIcity());
+                (rt("akini_my_avatar", t),
+                  At && ((At.style.display = "none"), (At.style.pointerEvents = "none")));
               }),
               (this.value = ""));
           }),
@@ -11062,12 +10978,8 @@ oi = document.getElementById("changeMyAvatarBtn"),
             const t = this.files[0];
             t &&
               (St(t, function (t) {
-                (x("my", t),
-                  rt("akini_my_avatar", t),
-                  "function" == typeof window.__akiniForceApplyAvatars && window.__akiniForceApplyAvatars(t),
-                  En(t),
-                  At && ((At.style.display = "none"), (At.style.pointerEvents = "none")),
-                  "function" == typeof window._renderIcity && window._renderIcity());
+                (rt("akini_my_avatar", t),
+                  At && ((At.style.display = "none"), (At.style.pointerEvents = "none")));
                 try {
                   var e = document.createElement("div");
                   ((e.textContent = "头像已更新"),
@@ -11149,11 +11061,7 @@ ui = document.getElementById("fileInputChangeMyAvatarBeautify");
             if (window.triggerPickImage) {
               window.triggerPickImage("akini_my_avatar", function (t) {
                 if (t) {
-                  (x("my", t),
-                    rt("akini_my_avatar", t),
-                    "function" == typeof window.__akiniForceApplyAvatars && window.__akiniForceApplyAvatars(t),
-                    En(t),
-                    "function" == typeof window._renderIcity && window._renderIcity());
+                  rt("akini_my_avatar", t);
                 }
               });
             } else {
@@ -11169,11 +11077,7 @@ ui = document.getElementById("fileInputChangeMyAvatarBeautify");
                 try {
                   St(t, function (t) {
                     t
-                      ? (x("my", t),
-                        rt("akini_my_avatar", t),
-                        "function" == typeof window.__akiniForceApplyAvatars && window.__akiniForceApplyAvatars(t),
-                        En(t),
-                        "function" == typeof window._renderIcity && window._renderIcity())
+                      ? rt("akini_my_avatar", t)
                       : alert("头像压缩失败，请换一张图片试试");
                   });
                 } catch (t) {
@@ -13528,48 +13432,36 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                 "-" +
                 n(i.getDate()) +
                 ".json";
-            /* 不用 pretty-print：缩进空格会让大库体积翻倍，iOS 上
-               JSON.stringify + share 叠加会把页面卡死 */
-            var _json = JSON.stringify(t);
-            var o = new Blob([_json], {
-                type: "application/json",
-              });
-            function _download() {
-              var c = URL.createObjectURL(o),
-                s = document.createElement("a");
-              ((s.href = c),
-                (s.download = a),
-                document.body.appendChild(s),
-                s.click(),
-                setTimeout(function () {
-                  (document.body.removeChild(s), URL.revokeObjectURL(c));
-                }, 500));
+            var blob = new Blob([JSON.stringify(t)], { type: "application/json;charset=utf-8" });
+            var notified = false;
+            function done(how) {
+              if (notified) return;
+              notified = true;
+              var message =
+                how === "share"
+                  ? "字卡已导出，可在系统面板中选择保存位置"
+                  : "字卡下载已发起，请在「下载 / Download」目录查看";
+              if (window.__akiniCenterModal) window.__akiniCenterModal("导出字卡", message);
+              else if (window.__akiniToast) window.__akiniToast(message);
             }
-            /* iOS 的 navigator.share(files) 对几百 KB 以上的 JSON 会直接卡死
-               WebView（已知 WebKit 问题），只在文件很小时走分享面板，
-               大了走普通下载；分享面板不可用时也自动回退。 */
-            try {
-              if (o.size <= 768 * 1024 && "share" in navigator) {
-                var r = new File([o], a, {
-                  type: "application/json",
-                });
-                if (
-                  navigator.canShare &&
-                  navigator.canShare({
-                    files: [r],
-                  })
-                ) {
-                  navigator
-                    .share({
-                      files: [r],
-                      title: a,
-                    })
-                    .catch(function () {});
-                  return;
-                }
-              }
-            } catch (t) {}
-            _download();
+            /* 与备份、聊天记录共用保存入口。安卓/鸿蒙优先系统文件分享，
+               不支持时再由统一下载逻辑延迟释放 Blob，避免文件还没落盘就失效。 */
+            if (window.__akiniSaveBlob) {
+              window.__akiniSaveBlob(blob, a, done);
+              return;
+            }
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement("a");
+            link.href = url;
+            link.download = a;
+            link.style.display = "none";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function () {
+              URL.revokeObjectURL(url);
+            }, 60000);
+            done("download");
           }
           ((window.__wbExportCards = function () {
               try {
@@ -13642,8 +13534,7 @@ ki = document.getElementById("changeChatWallpaperBtn"),
                           ) {
                             var i = it(n, null);
                             i.modules.length
-                              ? (at(i, null),
-                                window.__akiniToast && window.__akiniToast("✓ 字卡导出成功（core 兼容格式）"))
+                              ? at(i, null)
                               : window.__akiniCenterModal &&
                                 window.__akiniCenterModal("导出字卡", "所选模块没有可导出的内容");
                           } else window.__akiniToast && window.__akiniToast("请至少选择一个模块");
@@ -20534,6 +20425,18 @@ window.__akiniPatchAvatarCell = function (t, e) {
                   '<div style="text-align:center;color:#888;padding:20px;font-size:14px;">暂无歌曲，请导入歌单</div>';
             }
           }
+          function _neteasePlaylistId(value) {
+            var s = String(value == null ? "" : value).trim();
+            if (!s) return "";
+            var link = s.match(/(?:https?:\/\/)?(?:music\.163\.com|163cn\.tv)\/[^\s"'<>]+/i);
+            if (link) s = link[0];
+            s = s.replace(/[，。；、！？）】》」』”’\]\)}>]+$/g, "");
+            var m = s.match(/[?&#]id=(\d+)/i);
+            if (!m) m = s.match(/\/playlist\/(\d+)/i);
+            if (!m && /^\d{5,}$/.test(s)) return s;
+            if (!m && !/163cn\.tv\//i.test(s)) m = s.match(/(\d{5,})/);
+            return m && m[1] ? m[1] : "";
+          }
           function g(t, e, n) {
             var i, a;
             if (((e = e || ""), "netease" !== tt.platform))
@@ -20541,20 +20444,35 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 alert("当前仅支持网易云音乐歌单解析，请复制网易云歌单链接或歌单ID后粘贴到此处导入"),
                 Promise.reject(new Error("暂不支持该平台"))
               );
-            if (
-              (t ||
-                ((i = D.playlistInput ? D.playlistInput.value : ""),
-                (t =
-                  (a = (i = String(i).trim()).match(/(?:playlist\?id=|\/playlist\/)(\d+)/i)) ||
-                  (a = i.match(/[?&]id=(\d{5,})/)) ||
-                  (a = i.match(/id=(\d{5,})/)) ||
-                  (a = i.match(/\/(\d{5,})(?:\?|#|\/|$)/)) ||
-                  (a = i.match(/(\d{5,})/))
-                    ? a[1]
-                    : "")),
-              !t)
-            )
-              return (alert("请输入网易云歌单链接或ID"), Promise.reject(new Error("缺少歌单 ID")));
+            if (!t) {
+              i = String(D.playlistInput ? D.playlistInput.value : "").trim();
+              t = _neteasePlaylistId(i);
+              if (!t) {
+                var short = i.match(/(?:https?:\/\/)?163cn\.tv\/[^\s"'<>]+/i);
+                if (short) {
+                  var shortUrl = short[0].replace(/[，。；、！？）】》」』”’\]\)}>]+$/g, "");
+                  if (!/^https?:\/\//i.test(shortUrl)) shortUrl = "https://" + shortUrl;
+                  n || (D.importBtn && (D.importBtn.textContent = "解析中…"));
+                  return fetch(shortUrl, { redirect: "follow", credentials: "omit" }).then(
+                    function (res) {
+                      var id = _neteasePlaylistId((res && res.url) || "");
+                      if (!id) {
+                        n || alert("网易云短链解析失败，请打开链接后复制完整歌单链接");
+                        return Promise.reject(new Error("短链未解析出歌单 ID"));
+                      }
+                      return g(id, e, n);
+                    },
+                    function (err) {
+                      n || alert("网易云短链解析失败，请打开链接后复制完整歌单链接");
+                      return Promise.reject(err);
+                    },
+                  ).finally(function () {
+                    n || (D.importBtn && (D.importBtn.textContent = "导入"));
+                  });
+                }
+              }
+            }
+            if (!t) return (alert("请输入网易云歌单链接或ID"), Promise.reject(new Error("缺少歌单 ID")));
             var _pid = String(t);
             n || (D.importBtn && (D.importBtn.textContent = "导入中…"));
             var o = encodeURIComponent(e || "");
@@ -21461,10 +21379,10 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 })(yt);
               });
             var ht = function () {
-              var t = (mp3LinkInput ? mp3LinkInput.value : "").trim(),
-                e = (wt ? wt.value : "").trim(),
-                n = (mp3NameInput ? mp3NameInput.value : "").trim() || (gt ? gt.value : "").trim(),
-                i = (mp3ArtistInput ? mp3ArtistInput.value : "").trim() || (ft ? ft.value : "").trim() || "自定义",
+              var t = (wt ? wt.value : "").trim(),
+                e = "",
+                n = (gt ? gt.value : "").trim(),
+                i = (ft ? ft.value : "").trim() || "自定义",
                 a = _t || "",
                 o = JSON.parse(localStorage.getItem("akini_music_playlist") || "[]"),
                 r = 0,
@@ -21472,9 +21390,12 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 s = Date.now();
               function l(t, e) {
                 if ((t = (t || "").trim())) {
+                  var link = t.match(/https?:\/\/[^\s"'<>]+/i);
+                  if (link) t = link[0];
+                  t = t.replace(/[，。；、！？）】》」』”’\]\)}>]+$/g, "");
                   var l,
-                    d = t.match(/(?:https?:\/\/)?music\.163\.com\/song\/media\/outer\/url\?id=(\d+)/i),
-                    u = t.match(/(?:https?:\/\/)?music\.163\.com\/(?:#\/)?song\?id=(\d+)/i),
+                    d = t.match(/(?:https?:\/\/)?music\.163\.com\/song\/media\/outer\/url\?[^#]*?\bid=(\d+)/i),
+                    u = t.match(/(?:https?:\/\/)?music\.163\.com\/(?:#\/)?(?:m\/)?song(?:\/|\?[^#]*?\bid=)(\d+)/i),
                     m = n,
                     w = i;
                   if (u && u[1]) {
@@ -21524,9 +21445,6 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 ((N = o),
                   (O = o.length - 1),
                   localStorage.setItem("akini_music_index", O),
-                  mp3LinkInput && (mp3LinkInput.value = ""),
-                  mp3NameInput && (mp3NameInput.value = ""),
-                  mp3ArtistInput && (mp3ArtistInput.value = ""),
                   wt && (wt.value = ""),
                   gt && (gt.value = ""),
                   ft && (ft.value = ""),

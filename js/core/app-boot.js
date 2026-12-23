@@ -306,7 +306,7 @@ window._akiniActiveMsgAction = null;
           n = h("watchFrame"),
           i = null;
         n && "none" !== n.style.display && n.src && 0 !== n.src.indexOf("about:blank")
-          ? (i = { kind: "iframe", src: n.src })
+          ? (i = { kind: "iframe", src: n.src, original: n.__akiniOriginalUrl || n.src })
           : t && "none" !== t.style.display && t.src && !/^blob:/.test(t.src) && (i = { kind: "video", src: t.src });
         var _sms = !1;
         try {
@@ -333,6 +333,7 @@ window._akiniActiveMsgAction = null;
       try {
         i && ((i.src = "about:blank"), (i.style.display = "none"));
       } catch (t) {}
+      showSource("");
       var r = h("watchEmpty");
       r && (r.style.display = "flex");
       var o = h("watchControls");
@@ -597,6 +598,12 @@ window._akiniActiveMsgAction = null;
     function w() {
       return v || !(!document.fullscreenElement && !document.webkitFullscreenElement);
     }
+    function showSource(url) {
+      var btn = h("watchOpenSourceBtn"),
+        frame = h("watchFrame");
+      if (frame && url) frame.__akiniOriginalUrl = url;
+      btn && (btn.style.display = url ? "flex" : "none");
+    }
     function g(t) {
       var e = h("watchVideo"),
         n = h("watchFrame"),
@@ -620,68 +627,94 @@ window._akiniActiveMsgAction = null;
     function b() {
       window.__akiniPromptModal(
         "粘贴视频链接",
-        "粘贴含 BV 号的链接或视频直链",
+        "粘贴 B 站视频链接或视频直链",
         function (t) {
-          if (null != t && (t = String(t).trim())) {
-            var e = t.match(/https?:\/\/[^\s"'<>]+/);
-            if (e) {
-              var n = e[0].replace(/[，。；、]+$/, ""),
-                i = h("watchVideo"),
-                a = h("watchFrame");
-              try {
-                i && (i.pause(), i.removeAttribute("src"), i.load && i.load());
-              } catch (t) {}
-              a && (a.src = "about:blank");
-              var o = n.match(/BV[0-9A-Za-z]{10}/);
-              if (o) {
-                g("iframe");
-                try {
-                  a.setAttribute("referrerpolicy", "no-referrer");
-                } catch (t) {}
-                var _bv = o[0],
-                  _bili =
-                    "https://player.bilibili.com/player.html?isOutside=true&bvid=" +
-                    _bv +
-                    "&p=1&autoplay=1&high_quality=1&danmaku=1";
-                a.__akiniSeq = (a.__akiniSeq || 0) + 1;
-                var _seq = a.__akiniSeq,
-                  _ok = !1;
-                a.onload = function () {
-                  a.__akiniSeq === _seq && (_ok = !0);
-                };
-                a.src = _bili;
-                r();
-                setTimeout(function () {
-                  if (_ok || a.__akiniSeq !== _seq) return;
-                  try {
-                    u("B站播放器没能加载出来：这条视频可能限制了站外播放或地区，点「确定」用浏览器打开原视频");
-                    var _go = confirm(
-                      "B站播放器在这个浏览器里打不开（视频可能限制了站外播放/地区，或浏览器拦截了第三方内嵌）。\n\n要改用浏览器或哔哩哔哩App打开这条视频吗？",
-                    );
-                    _go && window.open(_bili.replace("&autoplay=1", ""), "_blank");
-                  } catch (t) {}
-                }, 8000);
-                return;
-              }
-              if (/b23\.tv\//.test(n)) alert("哔哩哔哩短链无法直接解析，请打开视频页复制含 BV 号的完整链接");
-              else if (/douyin\.com\//.test(n)) alert("抖音链接暂不支持导入");
-              else if (/\.(mp4|webm|ogg|mov|m3u8)(\?|$)/i.test(n) || /^https?:\/\//.test(n)) {
-                if ((g("video"), /\.m3u8(\?|$)/i.test(n) && window.Hls && window.Hls.isSupported()))
-                  try {
-                    i.__hls && i.__hls.destroy();
-                    var c = new window.Hls();
-                    ((i.__hls = c), c.loadSource(n), c.attachMedia(i));
-                  } catch (t) {
-                    i.src = n;
-                  }
-                else i.src = n;
-                return (i.play && i.play().catch(function () {}), void r());
-              }
-            } else alert("没有识别到链接，请检查粘贴内容");
+          if (null == t || !(t = String(t).trim())) return;
+          var e = t.match(/https?:\/\/[^\s"'<>]+/i);
+          if (!e) {
+            e = t.match(/(?:www\.)?(?:bilibili\.com|b23\.tv)\/[^\s"'<>]+/i);
+            if (e) e[0] = "https://" + e[0];
           }
+          if (!e) return void alert("没有识别到链接，请检查粘贴内容");
+          var n = e[0]
+            .replace(/[，。；、！？）】》」』”’\]\)}>]+$/g, "")
+            .replace(/^http:\/\//i, "https://");
+          function load(n, shortPage) {
+            var i = h("watchVideo"),
+              a = h("watchFrame");
+            try {
+              if (i) {
+                i.pause();
+                if (i.__hls) {
+                  try {
+                    i.__hls.destroy();
+                  } catch (t) {}
+                  i.__hls = null;
+                }
+                i.removeAttribute("src");
+                i.load && i.load();
+              }
+            } catch (t) {}
+            a && (a.src = "about:blank");
+            var o = n.match(/BV[0-9A-Za-z]{10}/i),
+              av = n.match(/(?:bilibili\.com\/video\/av|b23\.tv\/av|[?&]aid=)(\d+)/i);
+            if (o || av || shortPage) {
+              if (!a) return;
+              showSource(n);
+              g("iframe");
+              try {
+                /* 使用浏览器默认来源策略，兼容需要来源信息的外链播放器。 */
+                a.removeAttribute("referrerpolicy");
+              } catch (t) {}
+              var _bili =
+                o || av
+                  ? "https://player.bilibili.com/player.html?isOutside=true&" +
+                    (o ? "bvid=" + o[0].replace(/^bv/i, "BV") : "aid=" + av[1]) +
+                    "&p=1&autoplay=0&high_quality=1&danmaku=1"
+                  : n;
+              a.__akiniSeq = (a.__akiniSeq || 0) + 1;
+              var _seq = a.__akiniSeq,
+                _ok = !1;
+              a.onload = function () {
+                a.__akiniSeq === _seq && (_ok = !0);
+              };
+              a.src = _bili;
+              r();
+              setTimeout(function () {
+                if (_ok || a.__akiniSeq !== _seq) return;
+                try {
+                  u("B站播放器没能加载出来：这条视频可能限制了站外播放或地区，点「确定」用浏览器打开原视频");
+                  var _go = confirm(
+                    "B站播放器在这个浏览器里打不开（视频可能限制了站外播放/地区，或浏览器拦截了第三方内嵌）。\n\n要改用浏览器或哔哩哔哩App打开这条视频吗？",
+                  );
+                  _go && window.open(a.__akiniOriginalUrl || _bili, "_blank");
+                } catch (t) {}
+              }, 8000);
+              return;
+            }
+            if (/b23\.tv\//i.test(n)) {
+              alert("这条哔哩哔哩短链没有解析出视频，请复制视频页的完整链接");
+            } else if (/douyin\.com\//i.test(n)) {
+              alert("抖音链接暂不支持导入");
+            } else if (/^https?:\/\//i.test(n)) {
+              if (!i) return;
+              showSource("");
+              g("video");
+              if (/\.m3u8(?:[?#]|$)/i.test(n) && window.Hls && window.Hls.isSupported())
+                try {
+                  var c = new window.Hls();
+                  ((i.__hls = c), c.loadSource(n), c.attachMedia(i));
+                } catch (t) {
+                  i.src = n;
+                }
+              else i.src = n;
+              return (i.play && i.play().catch(function () {}), void r());
+            } else alert("没有识别到可用的视频链接");
+          }
+          load(n, /b23\.tv\//i.test(n));
         },
         {
-          desc: "· 哔哩哔哩：含 BV 号的视频页链接（站内直接播放）\n· mp4/m3u8 视频直链（站内直接播放）\n\n链接仅本次有效，不会保存",
+          desc: "· 哔哩哔哩：BV / av 视频页链接或 b23.tv 短链（跟随官方跳转播放）\n· mp4/m3u8 视频直链（站内直接播放）\n\n链接仅本次有效，不会保存",
         },
       );
     }
@@ -891,6 +924,11 @@ window._akiniActiveMsgAction = null;
             (e && (e.innerHTML = ""), r(), (h("watchArea").style.display = "none"));
           }),
           h("watchImportBtn").addEventListener("click", b),
+          h("watchOpenSourceBtn").addEventListener("click", function () {
+            var frame = h("watchFrame"),
+              url = frame && (frame.__akiniOriginalUrl || frame.src);
+            if (url && !/^about:/i.test(url)) window.open(url, "_blank");
+          }),
           h("watchSendBtn").addEventListener("click", function () {
             E(!1);
           }),
@@ -1043,8 +1081,8 @@ window._akiniActiveMsgAction = null;
                 t.video &&
                 t.video.src &&
                 ("iframe" === t.video.kind
-                  ? (g("iframe"), (r.src = t.video.src))
-                  : (g("video"), (i.src = t.video.src), i.play && i.play().catch(function () {})));
+                  ? (g("iframe"), (r.src = t.video.src), showSource(t.video.original || t.video.src))
+                  : (g("video"), showSource(""), (i.src = t.video.src), i.play && i.play().catch(function () {})));
             } catch (t) {}
             try {
               window.__akiniRefreshChatMeta();

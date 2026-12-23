@@ -1,4 +1,4 @@
-var AKINI_CHAT_BATCH_SIZE = 25;
+var AKINI_CHAT_BATCH_SIZE = 20;
 var AKINI_MAX_DOM_ROWS = 200;
 function __akiniStripTypingRows(t) {
   if (!t || "string" != typeof t) return t || "";
