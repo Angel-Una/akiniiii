@@ -68,6 +68,7 @@
       var nextSrc = next && next[1] ? next[1] : "";
       var avs = rootIsAvatar ? [root] : root.querySelectorAll(".msg-row.other .msg-avatar");
       Array.prototype.forEach.call(avs, function (av) {
+        if (av.closest("#bubbleCssPreview")) return;
         var img = av.querySelector("img");
         if (img && nextSrc) __akiniGuardSrc(img, nextSrc);
         else if (av.innerHTML !== html) av.innerHTML = html;

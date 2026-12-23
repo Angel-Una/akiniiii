@@ -1305,7 +1305,10 @@ input[type="file"].file-input-local::-webkit-file-upload-button {
   cursor: pointer;
   text-align: center;
   transition: 0.2s;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   position: relative;
   overflow: hidden;
 }
