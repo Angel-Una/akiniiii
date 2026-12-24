@@ -19299,6 +19299,8 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           function p() {
             try {
+              /* 手动关掉后就不要再自己爬起来 */
+              if (!d()) return;
               if (((o = !1), !a)) {
                 a = new Audio(window.__akiniSilentUrl ? window.__akiniSilentUrl() : "");
                 try {
@@ -19306,6 +19308,11 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 } catch (t) {}
                 ((a.loop = !0),
                   (a.volume = 0.01),
+                  /* 必须 muted：不 muted 的 <audio> 会向系统申请音频焦点。
+                     用户切去刷抖音/看视频时，系统把焦点给对面 → 保活被暂停；
+                     保活一重播又把对面顶停，于是两边互相打断。
+                     muted 后不参与音频焦点，保活和其他应用可以同时进行。 */
+                  (a.muted = !0),
                   (a.preload = "auto"),
                   a.addEventListener("pause", function () {
                     try {
