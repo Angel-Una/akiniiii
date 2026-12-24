@@ -2,8 +2,8 @@
 /* ===== 后台保活与后台防挂起系统 =====
  * 一个开关 → 一条静音循环音频（Audio loop + 音量 0.01）→ 防止页面被系统挂起。
  * 音频源用本地生成的静音 WAV（core-helpers.js 的 __akiniSilentUrl），离线可用，不依赖远程文件。
- * 本模块只做：开关状态读写（两套 key 同步）、转发 core 的音频启停、可见性恢复、UI 文本。
- * 之前这里另起一路远程 m4a 音频 + MutationObserver 回滚，与 core 的保活互相打架导致开关失效，已去除。
+ * 只保留这一路音频：再叠一路远程 m4a 会同时占两个系统音频通道，
+ * 用户一放音乐/视频就会被来回抢播放而打断。core 里的静音轨会主动让位给其他音频。
  */
 (function () {
   "use strict";
@@ -34,9 +34,6 @@
       }
     } catch (e) {}
     try {
-      if (typeof window.startKeepAliveIsland === "function") window.startKeepAliveIsland();
-    } catch (e) {}
-    try {
       if (typeof window.requestWakeLock === "function") window.requestWakeLock();
     } catch (e) {}
   }
@@ -46,9 +43,6 @@
       if (typeof window._akiniKeepAliveAudioStop === "function") {
         window._akiniKeepAliveAudioStop();
       }
-    } catch (e) {}
-    try {
-      if (typeof window.stopKeepAliveIsland === "function") window.stopKeepAliveIsland();
     } catch (e) {}
     try {
       if (typeof window.releaseWakeLock === "function") window.releaseWakeLock();

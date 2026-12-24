@@ -19272,6 +19272,19 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 }, 1e3)),
                 g()));
           }
+          /* 页面上除了保活静音轨，还有别的音频在播吗（音乐、视频、语音消息）。
+             有的话保活轨必须让位：它一抢回播放，系统就会把用户正在听的声音掐断。 */
+          function _otherAudio() {
+            try {
+              var list = document.querySelectorAll("audio,video");
+              for (var i = 0; i < list.length; i++) {
+                var el = list[i];
+                if (el === a || el.muted) continue;
+                if (!el.paused && !el.ended) return true;
+              }
+            } catch (e) {}
+            return false;
+          }
           function y() {
             d() &&
               !o &&
@@ -19281,6 +19294,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
               (r = setTimeout(function () {
                 if (d() && !o && a)
                   if (document.hidden) s = 0;
+                  else if (_otherAudio()) s = 0;
                   else if (window.__akiniMusicIsPlaying && window.__akiniMusicIsPlaying()) s = 0;
                   else {
                     var t = a.play();
@@ -19294,6 +19308,8 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           function p() {
             try {
+              /* 已经有别的音频在播：不启动静音轨，交给对方的音频维持页面存活 */
+              if (_otherAudio()) return;
               if (((o = !1), !a)) {
                 a = new Audio(window.__akiniSilentUrl ? window.__akiniSilentUrl() : "");
                 try {
@@ -19305,6 +19321,8 @@ window.__akiniPatchAvatarCell = function (t, e) {
                   a.addEventListener("pause", function () {
                     try {
                       if (!d() || o) return;
+                      /* 是被用户的其他音频顶掉的：让位，不要抢回来 */
+                      if (_otherAudio()) return;
                       if ((l && Date.now() - l > 3e4 && (s = 0), document.hidden)) return;
                       y();
                     } catch (t) {}
@@ -19318,7 +19336,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
                 t.then &&
                 t.then(function () {
                   ((l = Date.now()), (s = 0));
-                }),
+                }).catch(function () {}),
                 t &&
                   t.catch &&
                   t.catch(function () {
@@ -19342,10 +19360,41 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           ((window._akiniKeepAliveAudioStart = p),
             (window._akiniKeepAliveAudioStop = _),
+            /* 其他音频开始播放 → 静音轨让位；它暂停/播完 → 没有别的音频时再恢复。
+               以前只有「被暂停就 5 秒后重播」的重试，会和用户的音乐反复互相顶掉。 */
+            document.addEventListener(
+              "play",
+              function (ev) {
+                var el = ev.target;
+                if (!el || el === a) return;
+                try {
+                  if (a && !a.paused) {
+                    o = !1;
+                    a.pause();
+                  }
+                } catch (t) {}
+              },
+              true,
+            ),
+            (function () {
+              function resume(ev) {
+                var el = ev.target;
+                if (!el || el === a) return;
+                setTimeout(function () {
+                  try {
+                    /* 其他音频结束后恢复静音轨（后台也要恢复，保活本身就是为后台） */
+                    if (d() && !_otherAudio()) p();
+                  } catch (t) {}
+                }, 300);
+              }
+              document.addEventListener("pause", resume, true);
+              document.addEventListener("ended", resume, true);
+            })(),
             window.__akiniOnVisible(function () { if (d()) 
                 ((s = 0),
                   !a ||
                     !a.paused ||
+                    _otherAudio() ||
                     (window.__akiniMusicIsPlaying && window.__akiniMusicIsPlaying()) ||
                     a.play().catch(function () {}));
                 try {
@@ -22011,6 +22060,10 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           function Ht() {
             try {
+              /* 后台保活只保留一路本地静音音频（上面的 _akiniKeepAliveAudioStart）。
+                 这里原本会再播一条远程 m4a，等于同时占两个系统音频通道，
+                 用户一放音乐/视频就会被来回抢播放而打断，因此停用。 */
+              return;
               if (window.__akiniLowMem) return;
               if (_kaAudio && !_kaAudio.paused) return;
               if (J && !J.paused) return;
