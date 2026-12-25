@@ -19299,21 +19299,22 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           function p() {
             try {
-              /* 手动关掉后就不要再自己爬起来 */
+              /* 手动关掉后就不要再自己爬起来；歌曲播放时让出媒体会话。 */
               if (!d()) return;
+              try {
+                if (window.__akiniMusicIsPlaying && window.__akiniMusicIsPlaying()) return;
+              } catch (t) {}
               if (((o = !1), !a)) {
                 a = new Audio(window.__akiniSilentUrl ? window.__akiniSilentUrl() : "");
-                try {
-                  window.__akiniSilentOsc && window.__akiniSilentOsc();
-                } catch (t) {}
                 ((a.loop = !0),
-                  (a.volume = 0.01),
-                  /* 必须 muted：不 muted 的 <audio> 会向系统申请音频焦点。
-                     用户切去刷抖音/看视频时，系统把焦点给对面 → 保活被暂停；
-                     保活一重播又把对面顶停，于是两边互相打断。
-                     muted 后不参与音频焦点，保活和其他应用可以同时进行。 */
-                  (a.muted = !0),
+                  (a.volume = 0.001),
+                  /* WAV 本身是全零采样，不 muted 也不会发声；系统只有检测到非 muted
+                     媒体播放时才会显示媒体会话/灵动岛。 */
+                  (a.muted = !1),
                   (a.preload = "auto"),
+                  a.setAttribute("playsinline", ""),
+                  a.setAttribute("webkit-playsinline", ""),
+                  a.setAttribute("x5-playsinline", ""),
                   a.addEventListener("pause", function () {
                     try {
                       if (!d() || o) return;
@@ -19325,6 +19326,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
                     l = Date.now();
                   }));
               }
+              if (!a.paused && !a.ended) return;
               var t = a.play();
               (t &&
                 t.then &&
@@ -19335,7 +19337,7 @@ window.__akiniPatchAvatarCell = function (t, e) {
                   t.catch &&
                   t.catch(function () {
                     var t = function () {
-                      d() && a && a.play().catch(function () {});
+                      d() && p();
                     };
                     (document.addEventListener("touchstart", t, {
                       once: !0,
@@ -19354,11 +19356,8 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           ((window._akiniKeepAliveAudioStart = p),
             (window._akiniKeepAliveAudioStop = _),
-            window.__akiniOnVisible(function () { if (d()) 
-                ((s = 0),
-                  !a ||
-                    !a.paused ||
-                    a.play().catch(function () {}));
+            window.__akiniOnVisible(function () {
+                if (d()) ((s = 0), p());
                 try {
                   g();
                 } catch (t) {}
@@ -22022,91 +22021,40 @@ window.__akiniPatchAvatarCell = function (t, e) {
           }
           function Ht() {
             try {
-              /* 后台保活只保留一路本地静音音频（上面的 _akiniKeepAliveAudioStart）。
-                 这里原本会再播一条远程 m4a，等于同时占两个系统音频通道，
-                 用户一放音乐/视频就会被来回抢播放而打断，因此停用。 */
-              return;
-              if (window.__akiniLowMem) return;
-              if (_kaAudio && !_kaAudio.paused) return;
-              if (J && !J.paused) return;
-              if (
-                (J ||
-                  (((J = document.createElement("audio")).loop = !0),
-                  console.warn("[Akini Audio New]", "灵动岛静音 J @ core.js Ht()"),
-                  (J.preload = "auto"),
-                  (J.volume = 0.001),
-                  console.warn("[Akini Vol]", J.volume, "灵动岛静音 J @ core.js Ht()"),
-                  (J.muted = !1),
-                  __akiniGuardSrc(J, "https://img.heliar.top/file/1772885159972_silence.m4a"),
-                  J.setAttribute("playsinline", ""),
-                  J.setAttribute("webkit-playsinline", ""),
-                  J.setAttribute("x5-playsinline", ""),
-                  $t(J)),
-                J.play().catch(function (t) {
-                  (console.warn("keepAliveAudio play failed", t),
-                    t &&
-                      "NotAllowedError" === t.name &&
-                      (dt && clearTimeout(dt),
-                      (dt = setTimeout(function () {
-                        !Jt() || (F && !F.paused) || Ht();
-                      }, 2e3)),
-                      document.addEventListener(
-                        "pointerdown",
-                        function _kaGesture() {
-                          try {
-                            if (Jt() && (!J || J.paused)) Ht();
-                          } catch (e) {}
-                          document.removeEventListener("pointerdown", _kaGesture);
-                        },
-                        {
-                          passive: !0,
-                        },
-                      )));
-                }),
-                "mediaSession" in navigator && navigator.mediaSession && (!F || F.paused))
-              )
-                try {
-                  if (
-                    /iP(hone|ad|od)/.test(navigator.userAgent || "") ||
-                    (/Mac/.test(navigator.platform || "") && navigator.maxTouchPoints > 1)
-                  )
-                    return;
-                  var t =
-                    'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="0" y="0" width="100" height="100" rx="0" fill="%23000000"/><text x="50" y="68" text-anchor="middle" font-family="Arial, sans-serif" font-size="52" font-weight="700" fill="%23ffffff">A</text></svg>';
-                  ((navigator.mediaSession.metadata = new MediaMetadata({
-                    title: "Akini",
-                    artist: "后台运行中",
-                    album: "后台保活",
-                    artwork: [
-                      {
-                        src: t,
-                        sizes: "512x512",
-                        type: "image/svg+xml",
-                      },
-                      {
-                        src: t,
-                        sizes: "256x256",
-                        type: "image/svg+xml",
-                      },
-                      {
-                        src: t,
-                        sizes: "128x128",
-                        type: "image/svg+xml",
-                      },
-                      {
-                        src: t,
-                        sizes: "96x96",
-                        type: "image/svg+xml",
-                      },
-                      {
-                        src: t,
-                        sizes: "32x32",
-                        type: "image/svg+xml",
-                      },
-                    ],
-                  })),
-                    (navigator.mediaSession.playbackState = "playing"));
-                } catch (t) {}
+              if (!Jt() || (F && !F.paused)) return;
+              /* 只使用上面的一路本地 WAV；这里负责把它登记为系统媒体会话，
+                 不再创建第二条远程音频，避免歌曲和保活轨互相抢占。 */
+              if (typeof window._akiniKeepAliveAudioStart === "function") {
+                window._akiniKeepAliveAudioStart();
+              }
+              if (!("mediaSession" in navigator) || !navigator.mediaSession) return;
+              try {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                  title: "Akini",
+                  artist: "后台运行中",
+                  album: "后台保活",
+                  artwork: [
+                    {
+                      src: "./icon-512.png",
+                      sizes: "512x512",
+                      type: "image/png",
+                    },
+                    {
+                      src: "./icon-192.png",
+                      sizes: "192x192",
+                      type: "image/png",
+                    },
+                    {
+                      src: "./favicon-96.png",
+                      sizes: "96x96",
+                      type: "image/png",
+                    },
+                  ],
+                });
+              } catch (t) {}
+              try {
+                navigator.mediaSession.playbackState = "playing";
+              } catch (t) {}
             } catch (t) {
               console.warn("保活灵动岛启动失败", t);
             }
@@ -22115,6 +22063,11 @@ window.__akiniPatchAvatarCell = function (t, e) {
             dt && (clearTimeout(dt), (dt = null));
             try {
               J && J.pause();
+            } catch (t) {}
+            try {
+              if (typeof window._akiniKeepAliveAudioStop === "function") {
+                window._akiniKeepAliveAudioStop();
+              }
             } catch (t) {}
           }
           function jt() {

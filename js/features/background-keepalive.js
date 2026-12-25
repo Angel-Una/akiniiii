@@ -1,8 +1,9 @@
 
 /* ===== 后台保活与后台防挂起系统 =====
- * 一个开关 → 一条静音循环音频（Audio loop，muted）→ 降低页面被系统挂起的概率。
+ * 一个开关 → 一条极低音量循环音频 + 媒体会话 → 后台保活与系统灵动岛。
  * 音频源用本地生成的静音 WAV（core-helpers.js 的 __akiniSilentUrl），离线可用，不依赖远程文件。
- * 静音轨必须是 muted：否则会向系统申请音频焦点，和用户切过去的抖音/视频互相打断。
+ * 音频不能设为 muted，否则系统不会把它识别为媒体播放，也就不会触发灵动岛。
+ * 网易云开始播放时会暂停保活轨，避免两路音频同时占用媒体会话。
  * 关掉开关后不再自动恢复，只有用户重新打开才会启动。
  */
 (function () {
@@ -29,7 +30,9 @@
 
   function _start() {
     try {
-      if (typeof window._akiniKeepAliveAudioStart === "function") {
+      if (typeof window.startKeepAliveIsland === "function") {
+        window.startKeepAliveIsland();
+      } else if (typeof window._akiniKeepAliveAudioStart === "function") {
         window._akiniKeepAliveAudioStart();
       }
     } catch (e) {}
@@ -43,6 +46,9 @@
       if (typeof window._akiniKeepAliveAudioStop === "function") {
         window._akiniKeepAliveAudioStop();
       }
+    } catch (e) {}
+    try {
+      if (typeof window.stopKeepAliveIsland === "function") window.stopKeepAliveIsland();
     } catch (e) {}
     try {
       if (typeof window.releaseWakeLock === "function") window.releaseWakeLock();
